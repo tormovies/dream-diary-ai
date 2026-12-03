@@ -27,14 +27,25 @@ class YandexMetrikaImportService
             if ($counter === '') {
                 return;
             }
-            $this->syncPages($counter);
-            $this->syncQueries($counter);
-            $this->markSyncedThrough(now('Europe/Moscow')->subDay()->toDateString());
+            $errors = [];
+            foreach (['syncPages' => 'страницы', 'syncQueries' => 'запросы'] as $method => $label) {
+                try {
+                    $this->{$method}($counter);
+                } catch (\Throwable $e) {
+                    $errors[] = $label.': '.$e->getMessage();
+                    Setting::setValue('yandex_metrika_last_'.$label.'_error', $e->getMessage());
+                }
+            }
+            if ($errors !== []) {
+                throw new RuntimeException(implode(' | ', $errors));
+            }
             Setting::setValue('yandex_metrika_last_error', null);
             Setting::setValue('yandex_metrika_last_tick', now()->toIso8601String());
         } catch (\Throwable $e) {
             Setting::setValue('yandex_metrika_last_error', $e->getMessage());
-            throw $e;
+            if (! str_contains($e->getMessage(), ': ')) {
+                throw $e;
+            }
         } finally {
             $lock->release();
         }
@@ -90,14 +101,14 @@ class YandexMetrikaImportService
                 $dimensions = $row['dimensions'] ?? [];
                 $date = $dimensions[0]['name'] ?? null;
                 $phrase = $dimensions[1]['name'] ?? null;
-                $metrics = $row['metrics'] ?? [];
                 if (! is_string($date) || ! is_string($phrase)) {
-                    throw new RuntimeException('Метрика вернула строку без даты или фразы.');
+                    continue;
                 }
-                $this->upsertQueryStat($counter, $date, $phrase, $metrics);
+                $this->upsertQueryStat($counter, $date, $phrase, $row['metrics'] ?? []);
             }
             $offset += count($rows);
         } while (count($rows) === self::QUERY_LIMIT && isset($data['total_rows']) && $offset < (int) $data['total_rows'] && $offset < 200000);
+        $this->markSyncedThrough($to);
     }
 
     private function upsertPageStat(string $counter, string $date, string $path, array $metrics): void
