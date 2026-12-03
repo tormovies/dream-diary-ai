@@ -46,10 +46,11 @@ class YandexMetrikaImportTest extends TestCase
 
         $this->assertDatabaseHas('metrika_page_stats', [
             'counter_id' => '89409547', 'date' => $date, 'path' => '/tolkovanie-snov/abc',
-            'visits' => 12, 'users' => 9, 'pageviews' => 31,
+            'visits' => 12, 'users' => 9, 'pageviews' => 12,
         ]);
         $page = \Illuminate\Support\Facades\DB::table('metrika_page_stats')->first();
         $this->assertSame(12, (int) $page->visits);
+        $this->assertSame(12, (int) $page->pageviews);
         $this->assertNull($page->bounce_rate);
         $this->assertDatabaseHas('metrika_query_stats', [
             'counter_id' => '89409547', 'date' => $date, 'query' => 'сон про воду', 'visits' => 7, 'users' => 5,
