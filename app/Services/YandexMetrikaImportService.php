@@ -59,9 +59,9 @@ class YandexMetrikaImportService
         do {
             $data = $this->api->request('', [
                 'date1' => $from, 'date2' => $to,
-                'dimensions' => 'ym:s:date,ym:s:URL',
-                'metrics' => 'ym:s:visits,ym:s:users,ym:s:pageViews,ym:s:bounceRate,ym:s:avgVisitDurationSeconds',
-                'sort' => 'ym:s:date',
+                'dimensions' => 'ym:pv:date,ym:pv:URL',
+                'metrics' => 'ym:pv:visits,ym:pv:users,ym:pv:pageViews',
+                'sort' => 'ym:pv:date',
                 'limit' => self::PAGE_LIMIT, 'offset' => $offset + 1,
             ]);
             $rows = $data['data'] ?? [];
@@ -71,14 +71,16 @@ class YandexMetrikaImportService
                 $url = $dimensions[1]['name'] ?? null;
                 $metrics = $row['metrics'] ?? [];
                 if (! is_string($date) || ! is_string($url)) {
-                    throw new RuntimeException('Метрика вернула строку без даты или адреса страницы.');
+                    continue;
                 }
                 $parts = parse_url($url);
                 if (! is_array($parts) || strtolower((string) ($parts['host'] ?? '')) !== $localHost) {
                     continue;
                 }
                 $path = ($parts['path'] ?? '/').(isset($parts['query']) ? '?'.$parts['query'] : '');
-                $this->upsertPageStat($counter, $date, $path, $metrics);
+                $this->upsertPageStat($counter, $date, $path, [
+                    $metrics[0] ?? 0, $metrics[1] ?? 0, $metrics[2] ?? 0, null, null,
+                ]);
             }
             $offset += count($rows);
         } while (count($rows) === self::PAGE_LIMIT && isset($data['total_rows']) && $offset < (int) $data['total_rows'] && $offset < 200000);
