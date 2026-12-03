@@ -94,6 +94,42 @@ class YandexMetrikaImportTest extends TestCase
         $this->assertEqualsWithDelta(0.0, (float) $row->ctr, 0.001);
     }
 
+    public function test_tabs_sort_by_metrika_visits_and_users(): void
+    {
+        $this->actingAs(\App\Models\User::factory()->create(['role' => 'admin', 'nickname' => 'seo-admin']));
+        config(['app.url' => 'https://example.test']);
+        Setting::setValue('yandex_metrika_id', '89409547');
+        Setting::setValue('yandex_seo_host_id', 'ru:12345:https://example.test');
+        $now = now();
+        foreach ([
+            ['/popular', hash('sha256', '/popular'), 20, 15],
+            ['/quiet', hash('sha256', '/quiet'), 4, 3],
+        ] as [$path, $pathHash, $visits, $users]) {
+            \Illuminate\Support\Facades\DB::table('yandex_seo_pages')->insert([
+                'host_id' => 'ru:12345:https://example.test', 'url_hash' => $pathHash, 'url' => 'https://example.test'.$path,
+                'path' => $path, 'created_at' => $now, 'updated_at' => $now,
+            ]);
+            \Illuminate\Support\Facades\DB::table('metrika_page_stats')->insert([
+                'counter_id' => '89409547', 'date' => now('Europe/Moscow')->subDay()->toDateString(), 'path_hash' => $pathHash,
+                'path' => $path, 'visits' => $visits, 'users' => $users, 'pageviews' => $visits,
+                'created_at' => $now, 'updated_at' => $now,
+            ]);
+        }
+        \Illuminate\Support\Facades\DB::table('metrika_query_stats')->insert([
+            ['counter_id' => '89409547', 'date' => now('Europe/Moscow')->subDay()->toDateString(), 'query_hash' => hash('sha256', 'сон про воду'),
+                'query' => 'сон про воду', 'visits' => 20, 'users' => 15, 'created_at' => $now, 'updated_at' => $now],
+            ['counter_id' => '89409547', 'date' => now('Europe/Moscow')->subDay()->toDateString(), 'query_hash' => hash('sha256', 'сон про дождь'),
+                'query' => 'сон про дождь', 'visits' => 4, 'users' => 3, 'created_at' => $now, 'updated_at' => $now],
+        ]);
+
+        $pages = $this->get(route('admin.seo.yandex.index', ['tab' => 'pages', 'sort' => 'metrika_visits']))->assertOk()->viewData('rows');
+        $this->assertSame('/popular', $pages->first()->path);
+        $pages = $this->get(route('admin.seo.yandex.index', ['tab' => 'pages', 'sort' => 'metrika_users', 'direction' => 'asc']))->assertOk()->viewData('rows');
+        $this->assertSame('/quiet', $pages->first()->path);
+        $queries = $this->get(route('admin.seo.yandex.index', ['tab' => 'queries', 'sort' => 'metrika_visits']))->assertOk()->viewData('rows');
+        $this->assertSame('сон про воду', $queries->first()->query);
+    }
+
     public function test_api_error_is_recorded_in_settings(): void
     {
         config(['app.url' => 'https://example.test']);

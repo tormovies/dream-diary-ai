@@ -49,7 +49,7 @@ class YandexSeoController extends Controller
                 $query->where('p.path', 'like', '%'.$search.'%');
             }
         }
-        $sort = in_array($request->input('sort'), ['clicks', 'impressions', 'ctr'], true) ? $request->input('sort') : 'impressions';
+        $sort = in_array($request->input('sort'), ['clicks', 'impressions', 'ctr', 'metrika_visits', 'metrika_users'], true) ? $request->input('sort') : 'impressions';
         $direction = $request->input('direction') === 'asc' ? 'asc' : 'desc';
         $rows = $query->orderBy($sort, $direction)->paginate(25)->withQueryString();
         $tasks = DB::table('yandex_seo_tasks')->where('host_id', $host)->latest('id')->paginate(25, ['*'], 'tasks_page');
