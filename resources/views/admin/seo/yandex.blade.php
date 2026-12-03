@@ -7,6 +7,8 @@
     </x-slot>
     <div class="py-8 max-w-[1600px] mx-auto px-6 text-gray-900 dark:text-gray-100" x-data="{
         panel: null, fields: {}, original: {}, error: '', busy: false, confirmed: false, suggestions: [], usedFallback: false,
+        fmtNum(v) { return Number(v || 0).toLocaleString('ru-RU'); },
+        fmtSec(v) { const s = Math.round(Number(v || 0)); return s >= 60 ? Math.floor(s / 60) + ' мин ' + (s % 60) + ' сек' : s + ' сек'; },
         async suggestSeo() {
             this.error = ''; this.busy = true; this.suggestions = [];
             try {
@@ -108,48 +110,125 @@
             </tbody></table></div><div class="mt-4">{{ $tasks->appends(['tab' => 'loading'])->links() }}</div>
         @endif
         <template x-if="panel">
-            <div class="fixed inset-0 z-50 bg-black/40" @click.self="panel = null" @keydown.escape.window="panel = null">
-                <aside role="dialog" aria-modal="true" aria-label="SEO страницы" class="absolute right-0 top-0 h-full w-full max-w-2xl overflow-y-auto bg-white dark:bg-gray-800 p-6 shadow-xl">
-                    <button type="button" class="float-right" @click="panel = null">Закрыть</button>
-                    <h3 class="text-xl font-semibold mb-4">SEO страницы</h3>
-                    <p class="break-all mb-4" x-text="panel.page.path"></p>
-                    <p class="text-sm mb-4">Пустое поле возвращает стандартный шаблон. Заголовок в поиске Яндекса может отличаться от текущего title.</p>
-                    <p class="mb-4" x-text="'Заголовок Яндекса: ' + (panel.page.search_title || 'не получен')"></p>
-                    <h4 class="font-semibold mb-2">Текущие SEO-поля</h4>
-                    <template x-for="field in ['title', 'description', 'h1']" :key="field"><p class="mb-2 break-all" x-text="field + ': ' + (panel.current?.[field] || panel.fields[field] || 'Не удалось определить')"></p></template>
-                    <form @submit.prevent="savePage()" class="space-y-4">
-                        <template x-for="field in ['title', 'description', 'h1']" :key="field">
-                            <label class="block"><span x-text="field"></span>
-                                <textarea x-model="fields[field]" :maxlength="field === 'description' ? 500 : 255" class="block w-full rounded dark:bg-gray-700"></textarea>
-                                <span class="text-sm block break-all" x-text="(original[field] || panel.current?.[field] || 'Шаблон') + ' → ' + (fields[field] || 'Шаблон')"></span>
-                            </label>
-                        </template>
-                        <label class="block"><input type="checkbox" x-model="confirmed" required> Подтверждаю ручное применение изменений</label>
-                        <p x-show="error" x-text="error" class="text-red-600"></p>
-                        <button :disabled="busy || !confirmed" class="bg-blue-600 text-white px-4 py-2 rounded disabled:opacity-50">Применить SEO</button>
-                    </form>
-                    <h4 class="font-semibold mt-6 mb-3">ИИ-рекомендации</h4>
-                    <p class="text-sm mb-3">ИИ использует URL, заголовок Яндекса, ручные SEO-поля и загруженные запросы. Полный текст страницы не передаётся. Варианты не применяются автоматически.</p>
-                    <button type="button" @click="suggestSeo()" :disabled="busy" class="bg-purple-600 text-white px-4 py-2 rounded disabled:opacity-50">Получить варианты</button>
-                    <p x-show="suggestions.length" x-text="usedFallback ? 'Использован резервный канал' : 'Использован основной канал'" class="my-3 text-sm"></p>
-                    <template x-for="(suggestion, index) in suggestions" :key="index">
-                        <div class="border rounded p-4 my-3 space-y-2">
-                            <template x-for="field in ['title', 'description', 'h1']" :key="field"><p class="break-all" x-text="field + ': ' + suggestion[field]"></p></template>
-                            <p class="text-sm" x-text="suggestion.reason"></p>
-                            <button type="button" @click="fields = { title: suggestion.title, description: suggestion.description, h1: suggestion.h1 }; confirmed = false" class="text-blue-600 underline">Перенести в черновик для проверки</button>
+            <div class="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm" @click.self="panel = null" @keydown.escape.window="panel = null">
+                <aside role="dialog" aria-modal="true" aria-label="SEO страницы" class="absolute right-0 top-0 h-full w-full max-w-2xl bg-white dark:bg-gray-800 shadow-2xl flex flex-col">
+                    <header class="flex items-start justify-between gap-4 p-6 border-b border-gray-200 dark:border-gray-700">
+                        <div class="min-w-0">
+                            <h3 class="text-lg font-semibold">SEO страницы</h3>
+                            <p class="mt-1 text-sm font-mono break-all text-gray-500 dark:text-gray-400" x-text="panel.page.path"></p>
                         </div>
-                    </template>
-                    <h4 class="font-semibold mt-6 mb-3">Запросы за 30 дней</h4>
-                    <template x-for="query in panel.queries" :key="query.query"><p class="mb-2" x-text="query.query + ' · показы: ' + query.impressions + ' · клики: ' + query.clicks"></p></template>
-                    <h4 class="font-semibold mt-6 mb-3">Запросы этой страницы (Метрика, стр. входа)</h4>
-                    <template x-for="query in panel.page_queries" :key="query.query"><p class="mb-2" x-text="query.query + ' · визиты: ' + query.visits + ' · посетители: ' + query.users"></p></template>
-                    <p x-show="!(panel.page_queries || []).length" class="text-sm text-gray-500">Пока нет данных Метрики о поисковых визитах этой страницы.</p>
-                    <h4 class="font-semibold mt-6 mb-3">История изменений</h4>
-                    <template x-for="change in panel.history" :key="change.id">
-                        <div class="border-t py-3"><p x-text="change.created_at"></p>
-                            <template x-for="field in ['title', 'description', 'h1']" :key="field"><p class="break-all text-sm" x-text="field + ': ' + (change.before[field] || 'Шаблон') + ' → ' + (change.after[field] || 'Шаблон')"></p></template>
+                        <div class="shrink-0 text-right">
+                            <div class="text-2xl font-bold" x-text="fmtNum(panel.metrika?.visits)"></div>
+                            <div class="text-xs text-gray-500 dark:text-gray-400">визитов · 30 дней</div>
+                            <button type="button" class="mt-2 text-sm text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 underline" @click="panel = null">Закрыть</button>
                         </div>
-                    </template>
+                    </header>
+                    <div class="flex-1 overflow-y-auto p-6 space-y-6">
+                        <section>
+                            <h4 class="font-semibold mb-3">Метрики страницы (Метрика, 30 дней)</h4>
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3">
+                                    <div class="text-xl font-bold" x-text="fmtNum(panel.metrika?.visits)"></div>
+                                    <div class="text-xs text-gray-500 dark:text-gray-400">Визиты</div>
+                                </div>
+                                <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3">
+                                    <div class="text-xl font-bold" x-text="fmtNum(panel.metrika?.users)"></div>
+                                    <div class="text-xs text-gray-500 dark:text-gray-400">Посетители</div>
+                                </div>
+                                <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3">
+                                    <div class="text-xl font-bold" x-text="fmtNum(panel.metrika?.pageviews)"></div>
+                                    <div class="text-xs text-gray-500 dark:text-gray-400">Просмотры</div>
+                                </div>
+                                <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3">
+                                    <div class="text-xl font-bold" x-text="fmtSec(panel.metrika?.avg_duration)"></div>
+                                    <div class="text-xs text-gray-500 dark:text-gray-400">Время на сайте</div>
+                                </div>
+                            </div>
+                            <p class="mt-2 text-xs text-gray-500 dark:text-gray-400" x-text="'Отказы: ' + (panel.metrika?.bounce_rate != null ? Number(panel.metrika.bounce_rate).toFixed(1) + '%' : '—')"></p>
+                        </section>
+                        <section>
+                            <h4 class="font-semibold mb-3">Текущие SEO-поля</h4>
+                            <div class="rounded-lg border border-gray-200 dark:border-gray-700 divide-y divide-gray-200 dark:divide-gray-700">
+                                <template x-for="field in ['title', 'description', 'h1']" :key="field">
+                                    <div class="p-3">
+                                        <div class="flex items-center justify-between gap-2 mb-1">
+                                            <span class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400" x-text="field"></span>
+                                            <span class="text-xs px-2 py-0.5 rounded-full" :class="panel.fields[field] ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200' : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300'" x-text="panel.fields[field] ? 'ручное SEO' : 'шаблон'"></span>
+                                        </div>
+                                        <p class="break-all text-sm" x-text="panel.current?.[field] || panel.fields[field] || 'Не удалось определить'"></p>
+                                    </div>
+                                </template>
+                            </div>
+                            <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">Пустое поле возвращает стандартный шаблон. Заголовок в поиске Яндекса может отличаться от текущего title.</p>
+                            <p class="mt-1 text-sm break-all" x-text="'Заголовок Яндекса: ' + (panel.page.search_title || 'не получен')"></p>
+                        </section>
+                        <section class="border border-gray-200 dark:border-gray-700 rounded-lg p-4">
+                            <h4 class="font-semibold mb-3">Черновик правок</h4>
+                            <form @submit.prevent="savePage()" class="space-y-4">
+                                <template x-for="field in ['title', 'description', 'h1']" :key="field">
+                                    <label class="block"><span class="text-sm font-medium" x-text="field"></span>
+                                        <textarea x-model="fields[field]" :maxlength="field === 'description' ? 500 : 255" class="block w-full mt-1 rounded dark:bg-gray-700"></textarea>
+                                        <span class="text-xs block mt-1 break-all text-gray-500 dark:text-gray-400" x-text="(original[field] || panel.current?.[field] || 'Шаблон') + ' → ' + (fields[field] || 'Шаблон')"></span>
+                                    </label>
+                                </template>
+                                <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="confirmed" required> Подтверждаю ручное применение изменений</label>
+                                <p x-show="error" x-text="error" class="text-red-600 text-sm"></p>
+                                <button :disabled="busy || !confirmed" class="bg-blue-600 text-white px-4 py-2 rounded disabled:opacity-50">Применить SEO</button>
+                            </form>
+                        </section>
+                        <section>
+                            <h4 class="font-semibold mb-3">ИИ-рекомендации</h4>
+                            <p class="text-sm mb-3 text-gray-500 dark:text-gray-400">ИИ использует URL, заголовок Яндекса, ручные SEO-поля и загруженные запросы. Полный текст страницы не передаётся. Варианты не применяются автоматически.</p>
+                            <button type="button" @click="suggestSeo()" :disabled="busy" class="bg-purple-600 text-white px-4 py-2 rounded disabled:opacity-50">Получить варианты</button>
+                            <p x-show="suggestions.length" x-text="usedFallback ? 'Использован резервный канал' : 'Использован основной канал'" class="my-3 text-sm"></p>
+                            <template x-for="(suggestion, index) in suggestions" :key="index">
+                                <div class="border border-purple-200 dark:border-purple-800 bg-purple-50 dark:bg-purple-900/30 rounded-lg p-4 my-3 space-y-2">
+                                    <template x-for="field in ['title', 'description', 'h1']" :key="field"><p class="break-all text-sm" x-text="field + ': ' + suggestion[field]"></p></template>
+                                    <p class="text-sm text-gray-500 dark:text-gray-400" x-text="suggestion.reason"></p>
+                                    <button type="button" @click="fields = { title: suggestion.title, description: suggestion.description, h1: suggestion.h1 }; confirmed = false" class="text-purple-700 dark:text-purple-300 underline text-sm">Перенести в черновик для проверки</button>
+                                </div>
+                            </template>
+                        </section>
+                        <section>
+                            <h4 class="font-semibold mb-3">Запросы страницы (Метрика, посадочная)</h4>
+                            <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
+                                <table class="w-full text-left text-sm">
+                                    <thead class="bg-gray-50 dark:bg-gray-900/50"><tr><th class="px-3 py-2">Запрос</th><th class="px-3 py-2 text-right">Визиты</th><th class="px-3 py-2 text-right">Посетители</th></tr></thead>
+                                    <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
+                                        <template x-for="query in (panel.page_queries || [])" :key="query.query">
+                                            <tr><td class="px-3 py-2" x-text="query.query"></td><td class="px-3 py-2 text-right tabular-nums" x-text="fmtNum(query.visits)"></td><td class="px-3 py-2 text-right tabular-nums" x-text="fmtNum(query.users)"></td></tr>
+                                        </template>
+                                        <tr x-show="!(panel.page_queries || []).length"><td colspan="3" class="px-3 py-4 text-gray-500 dark:text-gray-400">Пока нет данных Метрики о поисковых визитах этой страницы.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Фразы, по которым посетители приходили с поиска именно на эту страницу (страница входа). За последние 30 дней.</p>
+                        </section>
+                        <section>
+                            <h4 class="font-semibold mb-3">Запросы страницы (Вебмастер)</h4>
+                            <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
+                                <table class="w-full text-left text-sm">
+                                    <thead class="bg-gray-50 dark:bg-gray-900/50"><tr><th class="px-3 py-2">Запрос</th><th class="px-3 py-2 text-right">Показы</th><th class="px-3 py-2 text-right">Клики</th></tr></thead>
+                                    <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
+                                        <template x-for="query in (panel.queries || [])" :key="query.query">
+                                            <tr><td class="px-3 py-2" x-text="query.query"></td><td class="px-3 py-2 text-right tabular-nums" x-text="fmtNum(query.impressions)"></td><td class="px-3 py-2 text-right tabular-nums" x-text="fmtNum(query.clicks)"></td></tr>
+                                        </template>
+                                        <tr x-show="!(panel.queries || []).length"><td colspan="3" class="px-3 py-4 text-gray-500 dark:text-gray-400">Выгрузки Вебмастера пока недоступны.</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </section>
+                        <section>
+                            <h4 class="font-semibold mb-3">История изменений</h4>
+                            <template x-for="change in (panel.history || [])" :key="change.id">
+                                <div class="border-l-2 border-gray-200 dark:border-gray-700 pl-4 py-2">
+                                    <p class="text-xs text-gray-500 dark:text-gray-400" x-text="change.created_at"></p>
+                                    <template x-for="field in ['title', 'description', 'h1']" :key="field"><p class="break-all text-sm" x-text="field + ': ' + (change.before[field] || 'Шаблон') + ' → ' + (change.after[field] || 'Шаблон')"></p></template>
+                                </div>
+                            </template>
+                            <p x-show="!(panel.history || []).length" class="text-sm text-gray-500 dark:text-gray-400">Правок ещё не было.</p>
+                        </section>
+                    </div>
                 </aside>
             </div>
         </template>
