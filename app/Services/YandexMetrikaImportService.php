@@ -60,7 +60,7 @@ class YandexMetrikaImportService
             $data = $this->api->request('', [
                 'date1' => $from, 'date2' => $to,
                 'dimensions' => 'ym:pv:date,ym:pv:URL',
-                'metrics' => 'ym:pv:pageViews,ym:pv:users',
+                'metrics' => 'ym:pv:users',
                 'sort' => 'ym:pv:date',
                 'limit' => self::PAGE_LIMIT, 'offset' => $offset + 1,
             ]);
@@ -80,7 +80,7 @@ class YandexMetrikaImportService
                 $path = ($parts['path'] ?? '/').(isset($parts['query']) ? '?'.$parts['query'] : '');
                 $this->upsertPageStat($counter, $date, $path, [
                     $metrics[0] ?? 0,
-                    $metrics[1] ?? 0,
+                    $metrics[0] ?? 0,
                     $metrics[0] ?? 0,
                     null,
                     null,

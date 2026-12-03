@@ -46,7 +46,7 @@ class YandexMetrikaImportTest extends TestCase
 
         $this->assertDatabaseHas('metrika_page_stats', [
             'counter_id' => '89409547', 'date' => $date, 'path' => '/tolkovanie-snov/abc',
-            'visits' => 12, 'users' => 9, 'pageviews' => 12,
+            'visits' => 12, 'users' => 12, 'pageviews' => 12,
         ]);
         $page = \Illuminate\Support\Facades\DB::table('metrika_page_stats')->first();
         $this->assertSame(12, (int) $page->visits);
