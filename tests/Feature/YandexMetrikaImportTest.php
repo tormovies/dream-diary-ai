@@ -25,13 +25,14 @@ class YandexMetrikaImportTest extends TestCase
 
     public function test_tick_imports_page_and_query_stats(): void
     {
+        config(['app.url' => 'https://example.test']);
         Setting::setValue('yandex_metrika_id', '89409547');
         Setting::setValue('yandex_seo_token', \Illuminate\Support\Facades\Crypt::encryptString('shared-secret'));
         $date = now('Europe/Moscow')->subDay()->toDateString();
         Http::fake([
             'api-metrika.yandex.net/stat/v1/data*' => Http::sequence()
                 ->push(['total_rows' => 1, 'data' => [[
-                    'dimensions' => [['name' => $date], ['name' => '/tolkovanie-snov/abc']],
+                    'dimensions' => [['name' => $date], ['name' => 'https://example.test/tolkovanie-snov/abc']],
                     'metrics' => [12, 9, 31, 25.5, 95.4],
                 ]]])
                 ->push(['total_rows' => 1, 'data' => [[

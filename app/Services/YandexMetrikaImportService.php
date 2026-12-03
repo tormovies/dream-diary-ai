@@ -43,11 +43,12 @@ class YandexMetrikaImportService
     public function syncPages(string $counter): void
     {
         [$from, $to] = $this->period();
+        $localHost = strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST));
         $offset = 0;
         do {
             $data = $this->api->request('', [
                 'date1' => $from, 'date2' => $to,
-                'dimensions' => 'ym:s:date,ym:s:URLPath',
+                'dimensions' => 'ym:s:date,ym:s:URL',
                 'metrics' => 'ym:s:visits,ym:s:users,ym:s:pageViews,ym:s:bounceRate,ym:s:avgVisitDurationSeconds',
                 'sort' => 'ym:s:date',
                 'limit' => self::PAGE_LIMIT, 'offset' => $offset + 1,
@@ -56,11 +57,16 @@ class YandexMetrikaImportService
             foreach ($rows as $row) {
                 $dimensions = $row['dimensions'] ?? [];
                 $date = $dimensions[0]['name'] ?? null;
-                $path = $dimensions[1]['name'] ?? null;
+                $url = $dimensions[1]['name'] ?? null;
                 $metrics = $row['metrics'] ?? [];
-                if (! is_string($date) || ! is_string($path)) {
-                    throw new RuntimeException('Метрика вернула строку без даты или пути страницы.');
+                if (! is_string($date) || ! is_string($url)) {
+                    throw new RuntimeException('Метрика вернула строку без даты или адреса страницы.');
                 }
+                $parts = parse_url($url);
+                if (! is_array($parts) || strtolower((string) ($parts['host'] ?? '')) !== $localHost) {
+                    continue;
+                }
+                $path = ($parts['path'] ?? '/').(isset($parts['query']) ? '?'.$parts['query'] : '');
                 $this->upsertPageStat($counter, $date, $path, $metrics);
             }
             $offset += count($rows);
