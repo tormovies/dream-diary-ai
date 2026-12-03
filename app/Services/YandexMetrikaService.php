@@ -17,12 +17,21 @@ class YandexMetrikaService
         }
         $response = Http::withToken($this->token(), 'OAuth')
             ->acceptJson()->timeout(60)->connectTimeout(15)
-            ->get('https://api-metrika.yandex.net/statistics/v1/data', array_merge([
+            ->get('https://api-metrika.yandex.net/stat/v1/data', array_merge([
                 'ids' => $counter,
                 'accuracy' => 1,
             ], $query));
         if (! $response->successful()) {
-            throw new RuntimeException('Яндекс Метрика: HTTP '.$response->status().' ('.($response->json('message') ?? $response->json('error') ?? 'API_ERROR').').');
+            $detail = $response->json('message')
+                ?? $response->json('errors.0.message')
+                ?? $response->json('error')
+                ?? 'API_ERROR';
+            $hint = match ($response->status()) {
+                404 => ' Проверьте ID счётчика и наличие у этого аккаунта доступа к нему.',
+                403 => ' Токен без права metrika:read или доступ к счётчику запрещён.',
+                default => '',
+            };
+            throw new RuntimeException('Яндекс Метрика: HTTP '.$response->status().' ('.$detail.').'.$hint);
         }
         $result = $response->json();
         if (! is_array($result)) {
@@ -64,7 +73,7 @@ class YandexMetrikaService
         if ($counter === '') {
             throw new RuntimeException('ID счётчика Метрики не настроен.');
         }
-        $data = $this->request('', ['date1' => now()->subDays(2)->toDateString(), 'date2' => now()->subDay()->toDateString(), 'metrics' => 'ym:s:visits']);
+        $data = $this->request('', ['date1' => now()->subDays(2)->toDateString(), 'date2' => now()->subDay()->toDateString(), 'metrics' => 'ym:s:visits', 'id' => $counter]);
         if (! array_key_exists('totals', $data)) {
             throw new RuntimeException('Метрика вернула ответ без итогов — проверьте доступ токена к счётчику '.$counter.'.');
         }

@@ -29,7 +29,7 @@ class YandexMetrikaImportTest extends TestCase
         Setting::setValue('yandex_seo_token', \Illuminate\Support\Facades\Crypt::encryptString('shared-secret'));
         $date = now('Europe/Moscow')->subDay()->toDateString();
         Http::fake([
-            'api-metrika.yandex.net/statistics/v1/data*' => Http::sequence()
+            'api-metrika.yandex.net/stat/v1/data*' => Http::sequence()
                 ->push(['total_rows' => 1, 'data' => [[
                     'dimensions' => [['name' => $date], ['name' => '/tolkovanie-snov/abc']],
                     'metrics' => [12, 9, 31, 25.5, 95.4],
