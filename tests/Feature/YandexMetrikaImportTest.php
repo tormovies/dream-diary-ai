@@ -72,18 +72,19 @@ class YandexMetrikaImportTest extends TestCase
 
     public function test_api_error_is_recorded_in_settings(): void
     {
+        config(['app.url' => 'https://example.test']);
         Setting::setValue('yandex_metrika_id', '89409547');
         Setting::setValue('yandex_seo_token', \Illuminate\Support\Facades\Crypt::encryptString('shared-secret'));
         Http::fake([
             'api-metrika.yandex.net/*' => Http::response(['message' => 'Доступ не предоставлен'], 403),
         ]);
-        try {
-            app(YandexMetrikaImportService::class)->tick();
-            $this->fail('Исключение должно было быть выброшено.');
-        } catch (\RuntimeException $e) {
-            $this->assertStringContainsString('403', $e->getMessage());
-        }
-        $this->assertStringContainsString('Доступ не предоставлен', (string) Setting::getValue('yandex_metrika_last_error'));
+        app(YandexMetrikaImportService::class)->tick();
+        $error = (string) Setting::getValue('yandex_metrika_last_error');
+        $this->assertStringContainsString('403', $error);
+        $this->assertStringContainsString('страницы', $error);
+        $this->assertStringContainsString('запросы', $error);
+        $this->assertStringContainsString('Доступ не предоставлен', $error);
+        $this->assertNull(Setting::getValue('yandex_metrika_last_tick'));
     }
 
     public function test_token_falls_back_to_shared_webmaster_token(): void
