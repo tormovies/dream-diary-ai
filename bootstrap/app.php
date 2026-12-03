@@ -12,6 +12,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $maintenanceOff = fn () => ! \App\Support\MaintenanceMode::enabled();
 
         $schedule->command('seo:yandex-sync')->everyFiveMinutes()->withoutOverlapping(15)->when($maintenanceOff);
+        $schedule->command('seo:metrika-sync')->hourly()->withoutOverlapping(15)->when($maintenanceOff);
 
         // Индексация новых толкований по символам/локациям/тегам (раз в день)
         $schedule->command('interpretations:index-entities', ['--only-new' => true])->daily()->when($maintenanceOff);

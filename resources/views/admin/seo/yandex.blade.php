@@ -60,8 +60,8 @@
                 <button class="bg-blue-600 text-white px-4 py-2 rounded">Показать</button>
             </form>
             <div class="overflow-x-auto bg-white dark:bg-gray-800 rounded shadow">
-                <table class="w-full text-left"><thead><tr class="border-b"><th class="p-4">{{ $tab === 'pages' ? 'URL' : 'Запрос' }}</th><th class="p-4">Показы</th><th class="p-4">Клики</th><th class="p-4">CTR</th></tr></thead>
-                    <tbody>@forelse($rows as $row)<tr class="border-b"><td class="p-4 break-all">@if($tab === 'pages')<button type="button" class="text-blue-600 underline" @click="openPage(@js(route('admin.seo.yandex.detail', $row->id)))" :disabled="busy">{{ $row->path }}</button>@else{{ $row->query }}@endif</td><td class="p-4">{{ number_format($row->impressions, 0, ',', ' ') }}</td><td class="p-4">{{ number_format($row->clicks, 0, ',', ' ') }}</td><td class="p-4">{{ number_format($row->ctr, 2, ',', ' ') }}%</td></tr>@empty<tr><td colspan="4" class="p-6">Данные пока не загружены. Настройте подключение в разделе «Загрузка данных».</td></tr>@endforelse</tbody>
+                <table class="w-full text-left"><thead><tr class="border-b"><th class="p-4">{{ $tab === 'pages' ? 'URL' : 'Запрос' }}</th><th class="p-4">Показы</th><th class="p-4">Клики</th><th class="p-4">CTR</th><th class="p-4">Визиты <span class="font-normal text-gray-500">(Метрика)</span></th>@if($tab === 'pages')<th class="p-4">Посетители</th>@endif</tr></thead>
+                    <tbody>@forelse($rows as $row)<tr class="border-b"><td class="p-4 break-all">@if($tab === 'pages')<button type="button" class="text-blue-600 underline" @click="openPage(@js(route('admin.seo.yandex.detail', $row->id)))" :disabled="busy">{{ $row->path }}</button>@else{{ $row->query }}@endif</td><td class="p-4">{{ number_format($row->impressions, 0, ',', ' ') }}</td><td class="p-4">{{ number_format($row->clicks, 0, ',', ' ') }}</td><td class="p-4">{{ number_format($row->ctr, 2, ',', ' ') }}%</td><td class="p-4">{{ number_format($row->metrika_visits, 0, ',', ' ') }}</td>@if($tab === 'pages')<td class="p-4">{{ number_format($row->metrika_users, 0, ',', ' ') }}</td>@endif</tr>@empty<tr><td colspan="{{ $tab === 'pages' ? 6 : 5 }}" class="p-6">Данные пока не загружены. Настройте подключение в разделе «Загрузка данных».</td></tr>@endforelse</tbody>
                 </table>
             </div>
             <div class="mt-4">{{ $rows->links() }}</div>
@@ -89,6 +89,12 @@
                     <button class="bg-blue-600 text-white px-4 py-2 rounded">Сохранить</button>
                 </form>
                 <p class="text-sm">OAuth-токен хранится зашифрованным и не выводится обратно. Для загрузки нужен работающий планировщик Laravel. Готовая выгрузка обычно появляется через 20 минут–2 часа, иногда до суток.</p>
+                <div class="border-t pt-4">
+                    <p class="font-semibold">Яндекс Метрика (счётчик {{ $settings['metrika_counter'] ?: 'не настроен' }})</p>
+                    <p>Последняя синхронизация: {{ $settings['metrika_last_tick'] ?: 'ещё не выполнялась' }}.</p>
+                    @if($settings['metrika_last_error'])<p class="text-red-600">{{ $settings['metrika_last_error'] }}</p>@endif
+                    <p class="text-sm">Визиты и поисковые фразы загружаются из Метрики независимо от выгрузок Вебмастера, раз в час.</p>
+                </div>
             </div>
             <div class="overflow-x-auto bg-white dark:bg-gray-800 rounded"><table class="w-full text-left"><thead><tr><th class="p-3">Задача</th><th class="p-3">Статус</th><th class="p-3">URL-дней</th><th class="p-3">Ошибка / восстановление</th></tr></thead><tbody>
                 @forelse($tasks as $task)<tr class="border-t"><td class="p-3">#{{ $task->id }}<br>{{ $task->created_at }}</td><td class="p-3">{{ $task->status }}</td><td class="p-3">{{ $task->quota_used }}</td><td class="p-3">{{ $task->error }}

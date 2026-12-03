@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\YandexMetrikaImportService;
 use App\Services\YandexSeoImportService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -25,3 +26,8 @@ Artisan::command('seo:yandex-recover {task : ID задачи} {--new-export : П
 
     return 0;
 })->purpose('Повторно скачать готовую выгрузку или явно разрешить создание новой');
+
+Artisan::command('seo:metrika-sync', function (YandexMetrikaImportService $import) {
+    $import->tick();
+    $this->info('Синхронизация Яндекс Метрики завершена.');
+})->purpose('Загрузить статистику посещений и поисковых фраз из Яндекс Метрики');

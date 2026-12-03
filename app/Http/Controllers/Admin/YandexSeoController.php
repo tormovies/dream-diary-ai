@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Setting;
+use App\Services\YandexMetrikaService;
 use App\Services\YandexSeoImportService;
 use App\Services\YandexWebmasterService;
 use Illuminate\Http\RedirectResponse;
@@ -21,20 +22,32 @@ class YandexSeoController extends Controller
         $from = now('Europe/Moscow')->subDays(30)->toDateString();
         $to = now('Europe/Moscow')->subDay()->toDateString();
         $metrics = DB::table('yandex_seo_metrics')->whereBetween('date', [$from, $to]);
+        $metrikaCounter = app(YandexMetrikaService::class)->counterId();
+        $metrikaPageTotals = DB::table('metrika_page_stats')->where('counter_id', $metrikaCounter)->whereBetween('date', [$from, $to])
+            ->selectRaw('path, SUM(visits) AS visits, SUM(users) AS users, SUM(pageviews) AS pageviews')->groupBy('path');
         $totals = (clone $metrics)->join('yandex_seo_pages', 'yandex_seo_pages.id', '=', 'yandex_seo_metrics.page_id')
             ->where('host_id', $host)->selectRaw('COALESCE(SUM(clicks), 0) AS clicks, COALESCE(SUM(impressions), 0) AS impressions')->first();
         $aggregates = (clone $metrics)->selectRaw('page_id, SUM(clicks) AS clicks, SUM(impressions) AS impressions')->groupBy('page_id');
         $query = DB::table('yandex_seo_pages AS p')->where('p.host_id', $host)
             ->leftJoinSub($aggregates, 'm', 'm.page_id', '=', 'p.id')
-            ->selectRaw('p.*, COALESCE(m.clicks, 0) AS clicks, COALESCE(m.impressions, 0) AS impressions, CASE WHEN m.impressions > 0 THEN 100.0 * m.clicks / m.impressions ELSE 0 END AS ctr');
+            ->leftJoinSub($metrikaPageTotals, 'mp', 'mp.path', '=', 'p.path')
+            ->selectRaw('p.*, COALESCE(m.clicks, 0) AS clicks, COALESCE(m.impressions, 0) AS impressions, CASE WHEN m.impressions > 0 THEN 100.0 * m.clicks / m.impressions ELSE 0 END AS ctr, COALESCE(mp.visits, 0) AS metrika_visits, COALESCE(mp.users, 0) AS metrika_users, COALESCE(mp.pageviews, 0) AS metrika_pageviews');
         if ($tab === 'queries') {
-            $query = (clone $metrics)->join('yandex_seo_pages AS p', 'p.id', '=', 'yandex_seo_metrics.page_id')->where('p.host_id', $host)
+            $webmaster = (clone $metrics)->join('yandex_seo_pages AS p', 'p.id', '=', 'yandex_seo_metrics.page_id')->where('p.host_id', $host)
                 ->selectRaw('query, query_hash, SUM(clicks) AS clicks, SUM(impressions) AS impressions, CASE WHEN SUM(impressions) > 0 THEN 100.0 * SUM(clicks) / SUM(impressions) ELSE 0 END AS ctr')
                 ->groupBy('query_hash', 'query');
+            $query = DB::table('metrika_query_stats AS mq')->where('mq.counter_id', $metrikaCounter)->whereBetween('mq.date', [$from, $to])
+                ->leftJoinSub($webmaster, 'w', 'w.query_hash', '=', 'mq.query_hash')
+                ->selectRaw('mq.query, mq.query_hash, COALESCE(w.clicks, 0) AS clicks, COALESCE(w.impressions, 0) AS impressions, CASE WHEN w.impressions > 0 THEN 100.0 * w.clicks / w.impressions ELSE 0 END AS ctr, SUM(mq.visits) AS metrika_visits, SUM(mq.users) AS metrika_users')
+                ->groupBy('mq.query_hash', 'mq.query');
         }
         $search = mb_substr((string) $request->input('search', ''), 0, 200);
         if ($search !== '') {
-            $query->where($tab === 'queries' ? 'query' : 'p.path', 'like', '%'.$search.'%');
+            if ($tab === 'queries') {
+                $query->where('mq.query', 'like', '%'.$search.'%');
+            } else {
+                $query->where('p.path', 'like', '%'.$search.'%');
+            }
         }
         $sort = in_array($request->input('sort'), ['clicks', 'impressions', 'ctr'], true) ? $request->input('sort') : 'impressions';
         $direction = $request->input('direction') === 'asc' ? 'asc' : 'desc';
@@ -47,6 +60,10 @@ class YandexSeoController extends Controller
             $settings[$key] = Setting::getValue('yandex_seo_'.$key);
         }
         $settings['token_set'] = (bool) Setting::getValue('yandex_seo_token');
+        foreach (['last_error', 'last_tick'] as $key) {
+            $settings['metrika_'.$key] = Setting::getValue('yandex_metrika_'.$key);
+        }
+        $settings['metrika_counter'] = $metrikaCounter;
 
         return view('admin.seo.yandex', compact('tab', 'rows', 'tasks', 'totals', 'coverage', 'settings', 'from', 'to'));
     }
@@ -117,9 +134,16 @@ class YandexSeoController extends Controller
         $record = $this->page($page);
         $hash = hash('sha256', $record->path);
         $override = DB::table('seo_url_overrides')->where('path_hash', $hash)->first();
+        $counter = app(YandexMetrikaService::class)->counterId();
+        $metrika = DB::table('metrika_page_stats')->where('counter_id', $counter)->where('path_hash', $hash)
+            ->whereBetween('date', [now('Europe/Moscow')->subDays(30)->toDateString(), now('Europe/Moscow')->subDay()->toDateString()])
+            ->selectRaw('SUM(visits) AS visits, SUM(users) AS users, SUM(pageviews) AS pageviews, AVG(bounce_rate) AS bounce_rate, AVG(avg_visit_duration_seconds) AS avg_duration')->first();
         $queries = DB::table('yandex_seo_metrics')->where('page_id', $page)
             ->whereBetween('date', [now('Europe/Moscow')->subDays(30)->toDateString(), now('Europe/Moscow')->subDay()->toDateString()])
             ->selectRaw('query, SUM(clicks) AS clicks, SUM(impressions) AS impressions')->groupBy('query')->orderByDesc('impressions')->limit(50)->get();
+        $metrikaQueries = DB::table('metrika_query_stats')->where('counter_id', $counter)
+            ->whereBetween('date', [now('Europe/Moscow')->subDays(30)->toDateString(), now('Europe/Moscow')->subDay()->toDateString()])
+            ->selectRaw('query, SUM(visits) AS visits, SUM(users) AS users')->groupBy('query_hash', 'query')->orderByDesc('visits')->limit(50)->get();
         $history = DB::table('seo_url_changes')->where('path_hash', $hash)->latest('id')->limit(30)->get()->map(function ($change) {
             $change->before = json_decode($change->before, true);
             $change->after = json_decode($change->after, true);
@@ -129,7 +153,7 @@ class YandexSeoController extends Controller
 
         return response()->json(['page' => $record, 'fields' => [
             'title' => $override->title ?? '', 'description' => $override->description ?? '', 'h1' => $override->h1 ?? '',
-        ], 'current' => $this->currentSeo($record->path), 'queries' => $queries, 'history' => $history]);
+        ], 'current' => $this->currentSeo($record->path), 'queries' => $queries, 'metrika' => $metrika, 'metrika_queries' => $metrikaQueries, 'history' => $history]);
     }
 
     public function suggestions(int $page, \App\Services\DeepSeekService $ai): \Illuminate\Http\JsonResponse

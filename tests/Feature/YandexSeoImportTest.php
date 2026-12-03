@@ -195,18 +195,23 @@ class YandexSeoImportTest extends TestCase
         ]);
         $task = DB::table('yandex_seo_tasks')->insertGetId([
             'host_id' => 'example-host', 'remote_id' => 'remote-task', 'status' => $status,
-            'page_ids' => json_encode([$page]), 'dates' => json_encode(['2026-10-10']),
+            'page_ids' => json_encode([$page]), 'dates' => json_encode([$this->taskDate()]),
             'quota_used' => 1, 'created_at' => now(), 'updated_at' => now(),
         ]);
-        DB::table('yandex_seo_coverage')->insert(['page_id' => $page, 'date' => '2026-10-10', 'task_id' => $task, 'status' => 'queued']);
+        DB::table('yandex_seo_coverage')->insert(['page_id' => $page, 'date' => $this->taskDate(), 'task_id' => $task, 'status' => 'queued']);
 
         return $task;
+    }
+
+    private function taskDate(): string
+    {
+        return now('Europe/Moscow')->subDay()->toDateString();
     }
 
     public function test_import_marks_only_validated_data_as_loaded(): void
     {
         $task = $this->task();
-        app(YandexSeoImportService::class)->importBody($task, "date\turl\tquery\tregion\tclicks\timpressions\tposition\n2026-10-10\thttps://example.test/page\tdream\t213\t2\t20\t3.5\n");
+        app(YandexSeoImportService::class)->importBody($task, "date\turl\tquery\tregion\tclicks\timpressions\tposition\n{$this->taskDate()}\thttps://example.test/page\tdream\t213\t2\t20\t3.5\n");
         $this->assertDatabaseHas('yandex_seo_tasks', ['id' => $task, 'status' => 'loaded']);
         $this->assertDatabaseHas('yandex_seo_metrics', ['query' => 'dream', 'clicks' => 2, 'impressions' => 20]);
         $this->assertDatabaseHas('yandex_seo_coverage', ['task_id' => $task, 'status' => 'loaded']);
@@ -278,7 +283,7 @@ class YandexSeoImportTest extends TestCase
     public function test_import_rejects_gzip_and_oversized_bodies(): void
     {
         $task = $this->task();
-        $csv = "date\turl\tquery\tregion\tclicks\timpressions\n2026-10-10\thttps://example.test/page\tdream\t213\t2\t20\n";
+        $csv = "date\turl\tquery\tregion\tclicks\timpressions\n{$this->taskDate()}\thttps://example.test/page\tdream\t213\t2\t20\n";
         app(YandexSeoImportService::class)->importBody($task, gzencode($csv));
         $this->assertDatabaseHas('yandex_seo_tasks', ['id' => $task, 'status' => 'loaded']);
         $task = $this->task();
@@ -307,7 +312,7 @@ class YandexSeoImportTest extends TestCase
             $this->assertStringContainsString('отсутствует столбец', $e->getMessage());
         }
         $task = $this->task();
-        $body = "date\turl\tquery\tregion\tclicks\timpressions\n2026-10-10\thttps://example.test/page\tdream\t213\t2\t20\n2026-10-10\thttps://example.test/page\tdream\t213\t2\t20\n";
+        $body = "date\turl\tquery\tregion\tclicks\timpressions\n{$this->taskDate()}\thttps://example.test/page\tdream\t213\t2\t20\n{$this->taskDate()}\thttps://example.test/page\tdream\t213\t2\t20\n";
         try {
             app(YandexSeoImportService::class)->importBody($task, $body);
             $this->fail('Duplicate row accepted.');
@@ -459,7 +464,7 @@ class YandexSeoImportTest extends TestCase
 
             return ['dates' => []];
         });
-        $api->method('download')->willReturn("date\turl\tquery\tregion\tclicks\timpressions\n2026-10-10\thttps://example.test/page\tdream\t213\t2\t20\n");
+        $api->method('download')->willReturn("date\turl\tquery\tregion\tclicks\timpressions\n{$this->taskDate()}\thttps://example.test/page\tdream\t213\t2\t20\n");
         app(YandexSeoImportService::class, ['api' => $api])->tick();
         $this->assertDatabaseHas('yandex_seo_tasks', ['id' => $task, 'status' => 'loaded']);
         $this->assertDatabaseHas('yandex_seo_coverage', ['task_id' => $task, 'status' => 'loaded']);

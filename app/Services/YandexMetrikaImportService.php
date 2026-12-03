@@ -1,0 +1,153 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Setting;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use RuntimeException;
+
+class YandexMetrikaImportService
+{
+    private const PAGE_LIMIT = 10000;
+
+    private const QUERY_LIMIT = 10000;
+
+    public function __construct(private YandexMetrikaService $api) {}
+
+    public function tick(): void
+    {
+        $lock = Cache::lock('yandex-metrika-import', 900);
+        if (! $lock->get()) {
+            return;
+        }
+        try {
+            $counter = $this->api->counterId();
+            if ($counter === '') {
+                return;
+            }
+            $this->syncPages($counter);
+            $this->syncQueries($counter);
+            $this->markSyncedThrough(now('Europe/Moscow')->subDay()->toDateString());
+            Setting::setValue('yandex_metrika_last_error', null);
+            Setting::setValue('yandex_metrika_last_tick', now()->toIso8601String());
+        } catch (\Throwable $e) {
+            Setting::setValue('yandex_metrika_last_error', $e->getMessage());
+            throw $e;
+        } finally {
+            $lock->release();
+        }
+    }
+
+    public function syncPages(string $counter): void
+    {
+        [$from, $to] = $this->period();
+        $offset = 0;
+        do {
+            $data = $this->api->request('', [
+                'date1' => $from, 'date2' => $to,
+                'dimensions' => 'ym:s:date,ym:s:URLPath',
+                'metrics' => 'ym:s:visits,ym:s:users,ym:s:pageViews,ym:s:bounceRate,ym:s:avgVisitDurationSeconds',
+                'sort' => 'ym:s:date',
+                'limit' => self::PAGE_LIMIT, 'offset' => $offset + 1,
+            ]);
+            $rows = $data['data'] ?? [];
+            foreach ($rows as $row) {
+                $dimensions = $row['dimensions'] ?? [];
+                $date = $dimensions[0]['name'] ?? null;
+                $path = $dimensions[1]['name'] ?? null;
+                $metrics = $row['metrics'] ?? [];
+                if (! is_string($date) || ! is_string($path)) {
+                    throw new RuntimeException('Метрика вернула строку без даты или пути страницы.');
+                }
+                $this->upsertPageStat($counter, $date, $path, $metrics);
+            }
+            $offset += count($rows);
+        } while (count($rows) === self::PAGE_LIMIT && isset($data['total_rows']) && $offset < (int) $data['total_rows'] && $offset < 200000);
+    }
+
+    public function syncQueries(string $counter): void
+    {
+        [$from, $to] = $this->period();
+        $offset = 0;
+        do {
+            $data = $this->api->request('', [
+                'date1' => $from, 'date2' => $to,
+                'dimensions' => 'ym:s:date,ym:s:searchPhrase',
+                'metrics' => 'ym:s:visits,ym:s:users',
+                'sort' => 'ym:s:date',
+                'limit' => self::QUERY_LIMIT, 'offset' => $offset + 1,
+            ]);
+            $rows = $data['data'] ?? [];
+            foreach ($rows as $row) {
+                $dimensions = $row['dimensions'] ?? [];
+                $date = $dimensions[0]['name'] ?? null;
+                $phrase = $dimensions[1]['name'] ?? null;
+                $metrics = $row['metrics'] ?? [];
+                if (! is_string($date) || ! is_string($phrase)) {
+                    throw new RuntimeException('Метрика вернула строку без даты или фразы.');
+                }
+                $this->upsertQueryStat($counter, $date, $phrase, $metrics);
+            }
+            $offset += count($rows);
+        } while (count($rows) === self::QUERY_LIMIT && isset($data['total_rows']) && $offset < (int) $data['total_rows'] && $offset < 200000);
+    }
+
+    private function upsertPageStat(string $counter, string $date, string $path, array $metrics): void
+    {
+        $values = $this->numeric($metrics);
+        DB::table('metrika_page_stats')->upsert([
+            [
+                'counter_id' => $counter, 'date' => $date, 'path_hash' => hash('sha256', $path), 'path' => $path,
+                'visits' => $values[0], 'users' => $values[1], 'pageviews' => $values[2],
+                'bounce_rate' => $values[3], 'avg_visit_duration_seconds' => $values[4],
+                'created_at' => now(), 'updated_at' => now(),
+            ],
+        ], ['counter_id', 'date', 'path_hash'], ['visits', 'users', 'pageviews', 'bounce_rate', 'avg_visit_duration_seconds', 'updated_at']);
+    }
+
+    private function upsertQueryStat(string $counter, string $date, string $phrase, array $metrics): void
+    {
+        $values = $this->numeric($metrics);
+        DB::table('metrika_query_stats')->upsert([
+            [
+                'counter_id' => $counter, 'date' => $date, 'query_hash' => hash('sha256', $phrase), 'query' => $phrase,
+                'visits' => $values[0], 'users' => $values[1],
+                'created_at' => now(), 'updated_at' => now(),
+            ],
+        ], ['counter_id', 'date', 'query_hash'], ['visits', 'users', 'updated_at']);
+    }
+
+    /**
+     * @return array{0: int, 1: int, 2: int, 3: ?float, 4: ?float}
+     */
+    private function numeric(array $metrics): array
+    {
+        $get = fn ($index) => array_key_exists($index, $metrics) && is_numeric($metrics[$index]) ? 0 + $metrics[$index] : 0;
+        $nullable = fn ($index) => array_key_exists($index, $metrics) && $metrics[$index] !== null && is_numeric($metrics[$index]) ? round((float) $metrics[$index], 2) : null;
+
+        return [
+            (int) floor($get(0)), (int) floor($get(1)), (int) floor($get(2)),
+            $nullable(3), $nullable(4),
+        ];
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    private function period(): array
+    {
+        $last = Setting::getValue('yandex_metrika_last_synced_date');
+        $from = is_string($last) && Carbon::hasFormat($last, 'Y-m-d') && Carbon::parse($last)->gt(now('Europe/Moscow')->subDays(31))
+            ? $last
+            : now('Europe/Moscow')->subDays(30)->toDateString();
+
+        return [$from, now('Europe/Moscow')->subDay()->toDateString()];
+    }
+
+    public function markSyncedThrough(string $date): void
+    {
+        Setting::setValue('yandex_metrika_last_synced_date', $date);
+    }
+}

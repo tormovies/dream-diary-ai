@@ -1,0 +1,96 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Setting;
+use App\Services\YandexMetrikaImportService;
+use App\Services\YandexMetrikaService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class YandexMetrikaImportTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_admin_sees_metrika_block_and_empty_tables(): void
+    {
+        $this->actingAs(\App\Models\User::factory()->create(['role' => 'admin', 'nickname' => 'seo-admin']));
+        Setting::setValue('yandex_metrika_id', '89409547');
+        foreach (['pages', 'queries', 'loading'] as $tab) {
+            $this->get(route('admin.seo.yandex.index', ['tab' => $tab]))->assertOk()->assertSee('SEO / Яндекс');
+        }
+        $this->get(route('admin.seo.yandex.index', ['tab' => 'loading']))->assertOk()->assertSee('89409547');
+    }
+
+    public function test_tick_imports_page_and_query_stats(): void
+    {
+        Setting::setValue('yandex_metrika_id', '89409547');
+        Setting::setValue('yandex_seo_token', \Illuminate\Support\Facades\Crypt::encryptString('shared-secret'));
+        $date = now('Europe/Moscow')->subDay()->toDateString();
+        Http::fake([
+            'api-metrika.yandex.net/statistics/v1/data*' => Http::sequence()
+                ->push(['total_rows' => 1, 'data' => [[
+                    'dimensions' => [['name' => $date], ['name' => '/tolkovanie-snov/abc']],
+                    'metrics' => [12, 9, 31, 25.5, 95.4],
+                ]]])
+                ->push(['total_rows' => 1, 'data' => [[
+                    'dimensions' => [['name' => $date], ['name' => 'сон про воду']],
+                    'metrics' => [7, 5],
+                ]]])
+                ->push(['total_rows' => 0, 'data' => []])
+                ->push(['total_rows' => 0, 'data' => []]),
+        ]);
+        app(YandexMetrikaImportService::class)->tick();
+
+        $this->assertDatabaseHas('metrika_page_stats', [
+            'counter_id' => '89409547', 'date' => $date, 'path' => '/tolkovanie-snov/abc',
+            'visits' => 12, 'users' => 9, 'pageviews' => 31,
+        ]);
+        $page = \Illuminate\Support\Facades\DB::table('metrika_page_stats')->first();
+        $this->assertSame(25.5, (float) $page->bounce_rate);
+        $this->assertDatabaseHas('metrika_query_stats', [
+            'counter_id' => '89409547', 'date' => $date, 'query' => 'сон про воду', 'visits' => 7, 'users' => 5,
+        ]);
+        $this->assertNull(Setting::getValue('yandex_metrika_last_error'));
+        $this->assertSame($date, Setting::getValue('yandex_metrika_last_synced_date'));
+    }
+
+    public function test_queries_tab_merges_metrika_rows_with_webmaster_columns(): void
+    {
+        $this->actingAs(\App\Models\User::factory()->create(['role' => 'admin', 'nickname' => 'seo-admin']));
+        Setting::setValue('yandex_metrika_id', '89409547');
+        $date = now('Europe/Moscow')->subDay()->toDateString();
+        \Illuminate\Support\Facades\DB::table('metrika_query_stats')->insert([
+            'counter_id' => '89409547', 'date' => $date, 'query_hash' => hash('sha256', 'сон про воду'),
+            'query' => 'сон про воду', 'visits' => 7, 'users' => 5, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $response = $this->get(route('admin.seo.yandex.index', ['tab' => 'queries']))->assertOk();
+        $response->assertSee('сон про воду', false)->assertSee('Метрика', false);
+    }
+
+    public function test_api_error_is_recorded_in_settings(): void
+    {
+        Setting::setValue('yandex_metrika_id', '89409547');
+        Setting::setValue('yandex_seo_token', \Illuminate\Support\Facades\Crypt::encryptString('shared-secret'));
+        Http::fake([
+            'api-metrika.yandex.net/*' => Http::response(['message' => 'Доступ не предоставлен'], 403),
+        ]);
+        try {
+            app(YandexMetrikaImportService::class)->tick();
+            $this->fail('Исключение должно было быть выброшено.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('403', $e->getMessage());
+        }
+        $this->assertStringContainsString('Доступ не предоставлен', (string) Setting::getValue('yandex_metrika_last_error'));
+    }
+
+    public function test_token_falls_back_to_shared_webmaster_token(): void
+    {
+        Setting::setValue('yandex_seo_token', \Illuminate\Support\Facades\Crypt::encryptString('shared-secret'));
+        $service = app(YandexMetrikaService::class);
+        $this->assertSame('shared-secret', $service->token());
+        Setting::setValue('yandex_metrika_token', \Illuminate\Support\Facades\Crypt::encryptString('dedicated-secret'));
+        $this->assertSame('dedicated-secret', $service->token());
+    }
+}
