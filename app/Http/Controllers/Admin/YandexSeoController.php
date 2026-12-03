@@ -144,6 +144,9 @@ class YandexSeoController extends Controller
         $metrikaQueries = DB::table('metrika_query_stats')->where('counter_id', $counter)
             ->whereBetween('date', [now('Europe/Moscow')->subDays(30)->toDateString(), now('Europe/Moscow')->subDay()->toDateString()])
             ->selectRaw('query, SUM(visits) AS visits, SUM(users) AS users')->groupBy('query_hash', 'query')->orderByDesc('visits')->limit(50)->get();
+        $pageQueries = DB::table('metrika_query_page_stats')->where('counter_id', $counter)->where('path_hash', $hash)
+            ->whereBetween('date', [now('Europe/Moscow')->subDays(30)->toDateString(), now('Europe/Moscow')->subDay()->toDateString()])
+            ->selectRaw('query, SUM(visits) AS visits, SUM(users) AS users')->groupBy('query_hash', 'query')->orderByDesc('visits')->limit(50)->get();
         $history = DB::table('seo_url_changes')->where('path_hash', $hash)->latest('id')->limit(30)->get()->map(function ($change) {
             $change->before = json_decode($change->before, true);
             $change->after = json_decode($change->after, true);
@@ -153,7 +156,7 @@ class YandexSeoController extends Controller
 
         return response()->json(['page' => $record, 'fields' => [
             'title' => $override->title ?? '', 'description' => $override->description ?? '', 'h1' => $override->h1 ?? '',
-        ], 'current' => $this->currentSeo($record->path), 'queries' => $queries, 'metrika' => $metrika, 'metrika_queries' => $metrikaQueries, 'history' => $history]);
+        ], 'current' => $this->currentSeo($record->path), 'queries' => $queries, 'metrika' => $metrika, 'metrika_queries' => $metrikaQueries, 'page_queries' => $pageQueries, 'history' => $history]);
     }
 
     public function suggestions(int $page, \App\Services\DeepSeekService $ai): \Illuminate\Http\JsonResponse

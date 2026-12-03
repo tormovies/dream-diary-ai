@@ -141,6 +141,9 @@
                     </template>
                     <h4 class="font-semibold mt-6 mb-3">Запросы за 30 дней</h4>
                     <template x-for="query in panel.queries" :key="query.query"><p class="mb-2" x-text="query.query + ' · показы: ' + query.impressions + ' · клики: ' + query.clicks"></p></template>
+                    <h4 class="font-semibold mt-6 mb-3">Запросы этой страницы (Метрика, стр. входа)</h4>
+                    <template x-for="query in panel.page_queries" :key="query.query"><p class="mb-2" x-text="query.query + ' · визиты: ' + query.visits + ' · посетители: ' + query.users"></p></template>
+                    <p x-show="!(panel.page_queries || []).length" class="text-sm text-gray-500">Пока нет данных Метрики о поисковых визитах этой страницы.</p>
                     <h4 class="font-semibold mt-6 mb-3">История изменений</h4>
                     <template x-for="change in panel.history" :key="change.id">
                         <div class="border-t py-3"><p x-text="change.created_at"></p>
