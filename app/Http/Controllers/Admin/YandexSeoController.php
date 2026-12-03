@@ -38,7 +38,7 @@ class YandexSeoController extends Controller
                 ->groupBy('query_hash', 'query');
             $query = DB::table('metrika_query_stats AS mq')->where('mq.counter_id', $metrikaCounter)->whereBetween('mq.date', [$from, $to])
                 ->leftJoinSub($webmaster, 'w', 'w.query_hash', '=', 'mq.query_hash')
-                ->selectRaw('mq.query, mq.query_hash, COALESCE(w.clicks, 0) AS clicks, COALESCE(w.impressions, 0) AS impressions, CASE WHEN w.impressions > 0 THEN 100.0 * w.clicks / w.impressions ELSE 0 END AS ctr, SUM(mq.visits) AS metrika_visits, SUM(mq.users) AS metrika_users')
+                ->selectRaw('mq.query, mq.query_hash, COALESCE(SUM(w.clicks), 0) AS clicks, COALESCE(SUM(w.impressions), 0) AS impressions, CASE WHEN SUM(w.impressions) > 0 THEN 100.0 * SUM(w.clicks) / SUM(w.impressions) ELSE 0 END AS ctr, SUM(mq.visits) AS metrika_visits, SUM(mq.users) AS metrika_users')
                 ->groupBy('mq.query_hash', 'mq.query');
         }
         $search = mb_substr((string) $request->input('search', ''), 0, 200);

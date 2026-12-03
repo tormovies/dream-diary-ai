@@ -72,6 +72,28 @@ class YandexMetrikaImportTest extends TestCase
         $response->assertSee('сон про воду', false)->assertSee('Метрика', false);
     }
 
+    public function test_queries_tab_shows_metrika_only_row_with_zero_webmaster_columns(): void
+    {
+        $this->actingAs(\App\Models\User::factory()->create(['role' => 'admin', 'nickname' => 'seo-admin']));
+        Setting::setValue('yandex_metrika_id', '89409547');
+        $date = now('Europe/Moscow')->subDay()->toDateString();
+        \Illuminate\Support\Facades\DB::table('metrika_query_stats')->insert([
+            ['counter_id' => '89409547', 'date' => $date, 'query_hash' => hash('sha256', 'сон про воду'),
+                'query' => 'сон про воду', 'visits' => 7, 'users' => 5, 'created_at' => now(), 'updated_at' => now()],
+            ['counter_id' => '89409547', 'date' => now('Europe/Moscow')->subDays(2)->toDateString(), 'query_hash' => hash('sha256', 'сон про воду'),
+                'query' => 'сон про воду', 'visits' => 3, 'users' => 2, 'created_at' => now(), 'updated_at' => now()],
+        ]);
+        $response = $this->get(route('admin.seo.yandex.index', ['tab' => 'queries']))->assertOk();
+        $rows = $response->viewData('rows');
+        $this->assertSame(1, $rows->count());
+        $row = $rows->first();
+        $this->assertSame(10, (int) $row->metrika_visits);
+        $this->assertSame(7, (int) $row->metrika_users);
+        $this->assertSame(0, (int) $row->clicks);
+        $this->assertSame(0, (int) $row->impressions);
+        $this->assertEqualsWithDelta(0.0, (float) $row->ctr, 0.001);
+    }
+
     public function test_api_error_is_recorded_in_settings(): void
     {
         config(['app.url' => 'https://example.test']);
