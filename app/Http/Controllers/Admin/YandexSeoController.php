@@ -61,7 +61,7 @@ class YandexSeoController extends Controller
         $pagesTab = $tab === 'pages';
         if ($pagesTab && $sort === 'keywords') {
             $all = $query->get();
-            $keywords = $this->pageKeywords($all, $metrikaCounter);
+            $keywords = $this->pageQueryCounts($all, $metrikaCounter);
             $all = $all->sort(function ($row, $other) use ($keywords, $direction) {
                 $result = ($keywords[$row->id] ?? 0) <=> ($keywords[$other->id] ?? 0);
                 if ($result === 0) {
@@ -74,7 +74,7 @@ class YandexSeoController extends Controller
             $rows = (new \Illuminate\Pagination\LengthAwarePaginator($all->forPage($page, 25), $all->count(), 25, $page, ['path' => $request->url()]))->withQueryString();
         } else {
             $rows = $query->orderBy($sort, $direction)->paginate(25)->withQueryString();
-            $keywords = $pagesTab ? $this->pageKeywords($rows, $metrikaCounter) : [];
+            $keywords = $pagesTab ? $this->pageQueryCounts($rows, $metrikaCounter) : [];
         }
         $tasks = DB::table('yandex_seo_tasks')->where('host_id', $host)->latest('id')->paginate(25, ['*'], 'tasks_page');
         $coverage = DB::table('yandex_seo_coverage')->join('yandex_seo_pages AS p', 'p.id', '=', 'page_id')
@@ -92,7 +92,7 @@ class YandexSeoController extends Controller
         return view('admin.seo.yandex', compact('tab', 'rows', 'tasks', 'totals', 'coverage', 'settings', 'from', 'to', 'keywords'));
     }
 
-    private function pageKeywords($rows, string $counter): array
+    private function pageQueryCounts($rows, string $counter): array
     {
         $result = [];
         if (! $rows->count()) {
@@ -105,33 +105,16 @@ class YandexSeoController extends Controller
         $pageIds = array_keys($hashes);
         $webmaster = DB::table('yandex_seo_metrics')->whereIn('page_id', $pageIds)
             ->whereBetween('date', [now('Europe/Moscow')->subDays(30)->toDateString(), now('Europe/Moscow')->subDay()->toDateString()])
-            ->selectRaw('page_id, query, SUM(impressions) AS impressions')->groupBy('page_id', 'query')
+            ->selectRaw('page_id, query_hash, SUM(impressions) AS impressions')->groupBy('page_id', 'query_hash')
             ->orderByDesc('impressions')->limit(50 * $rows->count())->get()
-            ->groupBy('page_id')->map(fn ($group) => $group->take(50));
+            ->groupBy('page_id')->map(fn ($group) => $group->take(50)->count());
         $metrika = DB::table('metrika_query_page_stats')->where('counter_id', $counter)->whereIn('path_hash', $hashes)
             ->whereBetween('date', [now('Europe/Moscow')->subDays(30)->toDateString(), now('Europe/Moscow')->subDay()->toDateString()])
-            ->selectRaw('path_hash, query, SUM(visits) AS visits')->groupBy('path_hash', 'query')
+            ->selectRaw('path_hash, query_hash, SUM(visits) AS visits')->groupBy('path_hash', 'query_hash')
             ->orderByDesc('visits')->limit(50 * $rows->count())->get()
-            ->groupBy('path_hash')->map(fn ($group) => $group->take(50));
+            ->groupBy('path_hash')->map(fn ($group) => $group->take(50)->count());
         foreach ($hashes as $pageId => $hash) {
-            $words = [];
-            foreach ([[$metrika->get($hash, collect()), 'visits'], [$webmaster->get($pageId, collect()), 'impressions']] as [$group, $metric]) {
-                foreach ($group->values() as $i => $row) {
-                    foreach (preg_split('/\s+/u', mb_strtolower(trim((string) $row->query)), -1, PREG_SPLIT_NO_EMPTY) as $word) {
-                        if (mb_strlen($word) < 4 || in_array($word, self::STOP_WORDS, true)) {
-                            continue;
-                        }
-                        $stem = mb_substr((string) preg_replace('/[аеёиоуыэюяьъ]/u', '', $word), 0, 4);
-                        $entry = $words[$stem] ?? ['word' => $word, 'weight' => 0.0];
-                        if (mb_strlen($word) < mb_strlen($entry['word'])) {
-                            $entry['word'] = $word;
-                        }
-                        $entry['weight'] += (float) $row->{$metric} / ($i + 1);
-                        $words[$stem] = $entry;
-                    }
-                }
-            }
-            $result[$pageId] = count($words);
+            $result[$pageId] = $webmaster->get($pageId, 0) + $metrika->get($hash, 0);
         }
 
         return $result;

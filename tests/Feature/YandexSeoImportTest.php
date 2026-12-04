@@ -90,7 +90,7 @@ class YandexSeoImportTest extends TestCase
             ->assertOk();
     }
 
-    public function test_pages_list_shows_keyword_counts_per_page(): void
+    public function test_pages_list_shows_query_counts_per_page(): void
     {
         $this->actingAs(\App\Models\User::factory()->create(['role' => 'admin', 'nickname' => 'seo-admin']));
         Setting::setValue('yandex_seo_host_id', 'example-host');
@@ -115,11 +115,11 @@ class YandexSeoImportTest extends TestCase
             'path_hash' => $hash, 'path' => '/kw', 'query' => 'вне окна', 'visits' => 3, 'users' => 2,
         ]);
         $html = $this->get(route('admin.seo.yandex.index', ['tab' => 'pages']))->assertOk()->getContent();
-        $this->assertStringContainsString('>Ключевые слова</th>', $html);
+        $this->assertStringContainsString('>Запросы</th>', $html);
         $this->assertMatchesRegularExpression('#/kw</button>.*?<td class="p-4">3</td>#s', $html);
     }
 
-    public function test_pages_list_sorts_by_keyword_count(): void
+    public function test_pages_list_sorts_by_query_count(): void
     {
         $this->actingAs(\App\Models\User::factory()->create(['role' => 'admin', 'nickname' => 'seo-admin']));
         Setting::setValue('yandex_seo_host_id', 'example-host');
