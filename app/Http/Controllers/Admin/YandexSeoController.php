@@ -169,6 +169,7 @@ class YandexSeoController extends Controller
                 'manual_fields' => $details['fields'],
                 'current' => $details['current'] ? array_intersect_key($details['current'], array_flip(['title', 'description', 'h1'])) : null,
                 'queries' => $details['queries'],
+                'metrika_page_queries' => $details['page_queries'],
                 'period_days' => 30,
                 'statistics_are_partial' => true,
             ]);
