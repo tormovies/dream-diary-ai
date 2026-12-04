@@ -158,7 +158,7 @@
             <form method="GET" class="flex flex-wrap gap-3 mb-4">
                 <input type="hidden" name="tab" value="{{ $tab }}">
                 <input name="search" value="{{ request('search') }}" placeholder="{{ $tab === 'pages' ? 'Поиск URL' : 'Поиск запроса' }}" class="rounded border-gray-300 dark:bg-gray-700">
-                <select name="sort" class="rounded dark:bg-gray-700">@foreach(['impressions' => 'Показы', 'clicks' => 'Клики', 'ctr' => 'CTR', 'metrika_visits' => 'Визиты (Метрика)'] + ($tab === 'pages' ? ['metrika_users' => 'Посетители (Метрика)', 'seo_updated_at' => 'Дата правки'] : []) as $key => $label)<option value="{{ $key }}" @selected(request('sort', 'metrika_visits') === $key)>{{ $label }}</option>@endforeach</select>
+                <select name="sort" class="rounded dark:bg-gray-700">@foreach(['impressions' => 'Показы', 'clicks' => 'Клики', 'ctr' => 'CTR', 'metrika_visits' => 'Визиты (Метрика)'] + ($tab === 'pages' ? ['metrika_users' => 'Посетители (Метрика)', 'seo_updated_at' => 'Дата правки', 'keywords' => 'Ключевые слова'] : []) as $key => $label)<option value="{{ $key }}" @selected(request('sort', 'metrika_visits') === $key)>{{ $label }}</option>@endforeach</select>
                 <select name="direction" class="rounded dark:bg-gray-700"><option value="desc">По убыванию</option><option value="asc" @selected(request('direction') === 'asc')>По возрастанию</option></select>
                 <button class="bg-blue-600 text-white px-4 py-2 rounded">Показать</button>
             </form>

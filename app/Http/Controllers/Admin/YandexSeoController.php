@@ -55,12 +55,27 @@ class YandexSeoController extends Controller
         }
         $sort = in_array($request->input('sort'), ['clicks', 'impressions', 'ctr', 'metrika_visits', 'metrika_users'], true) ? $request->input('sort') : 'metrika_visits';
         if ($tab === 'pages') {
-            $sort = in_array($request->input('sort'), ['seo_updated_at'], true) ? $request->input('sort') : $sort;
+            $sort = in_array($request->input('sort'), ['seo_updated_at', 'keywords'], true) ? $request->input('sort') : $sort;
         }
         $direction = $request->input('direction') === 'asc' ? 'asc' : 'desc';
-        $rows = $query->orderBy($sort, $direction)->paginate(25)->withQueryString();
         $pagesTab = $tab === 'pages';
-        $keywords = $pagesTab ? $this->pageKeywords($rows, $metrikaCounter) : [];
+        if ($pagesTab && $sort === 'keywords') {
+            $all = $query->get();
+            $keywords = $this->pageKeywords($all, $metrikaCounter);
+            $all = $all->sort(function ($row, $other) use ($keywords, $direction) {
+                $result = ($keywords[$row->id] ?? 0) <=> ($keywords[$other->id] ?? 0);
+                if ($result === 0) {
+                    $result = ($other->metrika_visits ?? 0) <=> ($row->metrika_visits ?? 0);
+                }
+
+                return $direction === 'asc' ? $result : -$result;
+            })->values();
+            $page = \Illuminate\Pagination\LengthAwarePaginator::resolveCurrentPage();
+            $rows = (new \Illuminate\Pagination\LengthAwarePaginator($all->forPage($page, 25), $all->count(), 25, $page, ['path' => $request->url()]))->withQueryString();
+        } else {
+            $rows = $query->orderBy($sort, $direction)->paginate(25)->withQueryString();
+            $keywords = $pagesTab ? $this->pageKeywords($rows, $metrikaCounter) : [];
+        }
         $tasks = DB::table('yandex_seo_tasks')->where('host_id', $host)->latest('id')->paginate(25, ['*'], 'tasks_page');
         $coverage = DB::table('yandex_seo_coverage')->join('yandex_seo_pages AS p', 'p.id', '=', 'page_id')
             ->where('p.host_id', $host)->whereBetween('date', [$from, $to])->where('status', 'loaded')->count();

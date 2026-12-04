@@ -119,6 +119,34 @@ class YandexSeoImportTest extends TestCase
         $this->assertMatchesRegularExpression('#/kw</button>.*?<td class="p-4">3</td>#s', $html);
     }
 
+    public function test_pages_list_sorts_by_keyword_count(): void
+    {
+        $this->actingAs(\App\Models\User::factory()->create(['role' => 'admin', 'nickname' => 'seo-admin']));
+        Setting::setValue('yandex_seo_host_id', 'example-host');
+        Setting::setValue('yandex_metrika_id', 99999999);
+        $day = now('Europe/Moscow')->subDay()->toDateString();
+        $pages = [
+            ['path' => '/few', 'metrics' => [['query' => 'сон змея', 'impressions' => 5]]],
+            ['path' => '/many', 'metrics' => [['query' => 'к чему снится змея', 'impressions' => 4], ['query' => 'змея укусила во сне', 'impressions' => 3]]],
+        ];
+        foreach ($pages as $item) {
+            $pageId = DB::table('yandex_seo_pages')->insertGetId([
+                'host_id' => 'example-host', 'url_hash' => hash('sha256', 'https://example.test'.$item['path']),
+                'url' => 'https://example.test'.$item['path'], 'path' => $item['path'], 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            $hash = hash('sha256', $item['path']);
+            foreach ($item['metrics'] as $metric) {
+                DB::table('yandex_seo_metrics')->insert([
+                    'page_id' => $pageId, 'date' => $day, 'query_hash' => hash('sha256', $metric['query']),
+                    'query' => $metric['query'], 'region' => '', 'clicks' => 1, 'impressions' => $metric['impressions'],
+                ]);
+            }
+        }
+        $html = $this->get(route('admin.seo.yandex.index', ['tab' => 'pages', 'sort' => 'keywords']))->assertOk()->getContent();
+        $this->assertGreaterThan(mb_strpos($html, '/many'), mb_strpos($html, '/few'), 'Page with more keywords should sort first');
+        $this->get(route('admin.seo.yandex.index', ['tab' => 'pages', 'sort' => 'keywords', 'direction' => 'asc']))->assertOk();
+    }
+
     public function test_seo_override_is_applied_to_canonical_page_not_other_rendered_links(): void
     {
         $this->task();
