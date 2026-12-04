@@ -121,7 +121,13 @@ class YandexSeoController extends Controller
                         if (mb_strlen($word) < 4 || in_array($word, self::STOP_WORDS, true)) {
                             continue;
                         }
-                        $words[$word] = ($words[$word] ?? 0) + (float) $row->{$metric} / ($i + 1);
+                        $stem = mb_substr((string) preg_replace('/[аеёиоуыэюяьъ]/u', '', $word), 0, 4);
+                        $entry = $words[$stem] ?? ['word' => $word, 'weight' => 0.0];
+                        if (mb_strlen($word) < mb_strlen($entry['word'])) {
+                            $entry['word'] = $word;
+                        }
+                        $entry['weight'] += (float) $row->{$metric} / ($i + 1);
+                        $words[$stem] = $entry;
                     }
                 }
             }

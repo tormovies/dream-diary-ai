@@ -98,25 +98,38 @@
             return [...words.values()].sort((a, b) => b.weight - a.weight);
         },
         wordStem(word) {
-            return word.toLowerCase().replace(/[аеёиоуыэюяьъ]/g, '').slice(0, 4);
+            return word.toLowerCase().slice(0, 3);
+        },
+        wordGroup() {
+            const groups = new Map();
+            this.keywords().forEach(k => {
+                const key = this.wordStem(k.word);
+                const entry = groups.get(key);
+                if (!entry) groups.set(key, { word: k.word, weight: k.weight, forms: [k.word] });
+                else {
+                    if (k.word.length < entry.word.length) entry.word = k.word;
+                    entry.weight += k.weight;
+                    if (!entry.forms.includes(k.word)) entry.forms.push(k.word);
+                }
+            });
+            return [...groups.values()].sort((a, b) => b.weight - a.weight);
         },
         wordMatches(word, text) {
             const lower = (text || '').toLowerCase();
             if (lower.includes(word)) return 'exact';
-            const stem = this.wordStem(word);
-            if (stem.length < 2) return false;
-            return lower.split(/[^а-яёa-z0-9]+/).some(w => w && this.wordStem(w).startsWith(stem)) ? 'partial' : false;
+            const prefix = this.wordStem(word);
+            return lower.split(/[^а-яёa-z0-9]+/).some(w => w.length >= prefix.length + 1 && w.startsWith(prefix) && word.length >= w.length - 2) ? 'partial' : false;
         },
         highlight(text) {
-            const words = this.keywords().map(k => k.word);
+            const words = this.wordGroup().map(k => k.word);
             const source = String(text || '');
             if (!words.length || !source) return [{ text: source, mark: false }];
-            const re = new RegExp('(' + words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')[а-яёa-z]*', 'gi');
+            const re = new RegExp('(' + words.map(w => this.wordStem(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')[а-яёa-z]*', 'gi');
             const parts = [];
             let last = 0;
             source.replace(re, (match, group, offset) => {
                 if (offset > last) parts.push({ text: source.slice(last, offset), mark: false });
-                const word = words.find(w => match.toLowerCase().startsWith(w));
+                const word = words.find(w => this.wordStem(w) === match.toLowerCase().slice(0, 3));
                 parts.push({ text: match, mark: this.wordMatches(word, source) || 'partial' });
                 last = offset + match.length;
                 return match;
@@ -126,12 +139,12 @@
         },
         missingWords(texts) {
             const covered = [];
-            const missing = (this.keywords() || []).filter(k => {
+            const missing = (this.wordGroup() || []).filter(k => {
                 const hit = texts.some(t => this.wordMatches(k.word, t));
                 if (hit) covered.push(k.word);
                 return !hit;
             });
-            return { missing: missing.map(k => k.word), covered, coveredCount: covered.length, total: (this.keywords() || []).length };
+            return { missing: missing.map(k => k.word), covered, coveredCount: covered.length, total: (this.wordGroup() || []).length };
         },
         currentTexts() {
             return ['title', 'description', 'h1'].map(f => this.panel?.current?.[f] || this.panel?.fields?.[f] || '');
