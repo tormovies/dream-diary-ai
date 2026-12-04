@@ -176,6 +176,21 @@ class YandexSeoImportTest extends TestCase
         \Illuminate\Support\Facades\Http::assertSentCount(1);
     }
 
+    public function test_seo_ai_prompt_requires_verbatim_query_wording(): void
+    {
+        Setting::setValue('deepseek_api_key', 'test-key');
+        \Illuminate\Support\Facades\Http::fake(['*' => \Illuminate\Support\Facades\Http::response($this->aiResponse())]);
+        app(\App\Services\DeepSeekService::class)->suggestSeo([
+            'path' => '/page',
+            'queries' => [['query' => 'женщина с членом', 'impressions' => 10, 'clicks' => 2]],
+        ]);
+        \Illuminate\Support\Facades\Http::assertSent(function ($request) {
+            $prompt = $request['messages'][0]['content'] ?? '';
+
+            return str_contains($prompt, 'дословно') && str_contains($prompt, 'женщина с членом');
+        });
+    }
+
     public function test_seo_ai_rejects_invalid_suggestion_fields(): void
     {
         Setting::setValue('deepseek_api_key', 'test-key');
