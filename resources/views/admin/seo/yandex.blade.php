@@ -121,13 +121,13 @@
             return parts;
         },
         missingWords(texts) {
-            const covered = new Set();
-            const all = (this.keywords() || []).filter(k => {
+            const covered = [];
+            const missing = (this.keywords() || []).filter(k => {
                 const hit = texts.some(t => this.wordMatches(k.word, t));
-                if (hit) covered.add(k.word);
+                if (hit) covered.push(k.word);
                 return !hit;
             });
-            return { missing: all.map(k => k.word), covered: covered.size, total: (this.keywords() || []).length };
+            return { missing: missing.map(k => k.word), covered, coveredCount: covered.length, total: (this.keywords() || []).length };
         },
         lengthInfo(field, text) {
             const target = { title: [55, 60], description: [150, 160], h1: null }[field] || null;
@@ -307,7 +307,10 @@
                                         </template>
                                     </div>
                                     <div class="flex flex-wrap items-center gap-1 text-xs">
-                                        <span class="text-gray-600 dark:text-gray-300" x-text="'Ключевики: ' + missingWords(['title', 'description', 'h1'].map(f => suggestion[f])).covered + ' из ' + missingWords(['title', 'description', 'h1'].map(f => suggestion[f])).total"></span>
+                                        <span class="text-gray-600 dark:text-gray-300" x-text="'Ключевики: ' + missingWords(['title', 'description', 'h1'].map(f => suggestion[f])).coveredCount + ' из ' + missingWords(['title', 'description', 'h1'].map(f => suggestion[f])).total"></span>
+                                        <template x-for="word in missingWords(['title', 'description', 'h1'].map(f => suggestion[f])).covered" :key="'kw-' + word">
+                                            <span class="px-2 py-0.5 rounded-full bg-gray-200 text-gray-400 line-through decoration-gray-300 dark:bg-gray-700 dark:text-gray-500 dark:decoration-gray-500" x-text="word"></span>
+                                        </template>
                                         <template x-for="word in missingWords(['title', 'description', 'h1'].map(f => suggestion[f])).missing" :key="word">
                                             <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200" x-text="word"></span>
                                         </template>
