@@ -216,7 +216,7 @@
                     <header class="flex items-start justify-between gap-4 p-6 border-b border-gray-200 dark:border-gray-700">
                         <div class="min-w-0">
                             <h3 class="text-lg font-semibold">SEO страницы</h3>
-                            <p class="mt-1 text-sm font-mono break-all text-gray-500 dark:text-gray-400" x-text="panel.page.path"></p>
+                            <a :href="panel.page.path" target="_blank" rel="noopener noreferrer" title="Открыть страницу в новом окне" class="mt-1 inline-block max-w-full text-sm font-mono break-all text-blue-600 underline decoration-blue-300 hover:text-blue-800 dark:text-blue-400 dark:decoration-blue-600 dark:hover:text-blue-300" x-text="panel.page.path"></a>
                         </div>
                         <div class="shrink-0 text-right">
                             <div class="text-2xl font-bold" x-text="fmtNum(panel.metrika?.visits)"></div>
