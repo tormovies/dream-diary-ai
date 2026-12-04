@@ -133,6 +133,9 @@
             });
             return { missing: missing.map(k => k.word), covered, coveredCount: covered.length, total: (this.keywords() || []).length };
         },
+        currentTexts() {
+            return ['title', 'description', 'h1'].map(f => this.panel?.current?.[f] || this.panel?.fields?.[f] || '');
+        },
         lengthInfo(field, text) {
             const target = { title: [55, 60], description: [150, 160], h1: null }[field] || null;
             const length = String(text || '').length;
@@ -256,8 +259,14 @@
                                             <span class="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400" x-text="field"></span>
                                             <span class="text-xs px-2 py-0.5 rounded-full" :class="panel.fields[field] ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200' : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300'" x-text="panel.fields[field] ? 'ручное SEO' : 'шаблон'"></span>
                                         </div>
-                                        <p class="break-all text-sm" x-text="panel.current?.[field] || panel.fields[field] || 'Не удалось определить'"></p>
+                                        <p class="break-all text-sm"><template x-for="(part, pi) in highlight(panel.current?.[field] || panel.fields[field] || '')" :key="pi"><span :class="part.mark === 'exact' ? 'kw-mark' : (part.mark === 'partial' ? 'kw-mark partial' : '')" x-text="part.text"></span></template></p>
                                     </div>
+                                </template>
+                            </div>
+                            <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                                <span class="text-gray-600 dark:text-gray-300" x-text="'Ключевики: ' + missingWords(currentTexts()).coveredCount + ' из ' + missingWords(currentTexts()).total"></span>
+                                <template x-for="word in missingWords(currentTexts()).covered" :key="'cw-' + word">
+                                    <span class="px-2 py-0.5 rounded-full bg-gray-200 text-gray-400 line-through decoration-gray-300 dark:bg-gray-700 dark:text-gray-500 dark:decoration-gray-500" x-text="word"></span>
                                 </template>
                             </div>
                             <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">Пустое поле возвращает стандартный шаблон. Заголовок в поиске Яндекса может отличаться от текущего title.</p>
