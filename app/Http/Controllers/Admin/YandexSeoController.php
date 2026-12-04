@@ -15,6 +15,8 @@ use Illuminate\View\View;
 
 class YandexSeoController extends Controller
 {
+    public const STOP_WORDS = ['это', 'как', 'или', 'для', 'что', 'какой', 'какая', 'почему', 'когда', 'есть', 'был', 'быть', 'его', 'она', 'они', 'мне', 'себе', 'себя', 'всё', 'все', 'весь', 'очень', 'более', 'менее', 'если', 'чтоб', 'чтобы', 'тоже', 'также', 'даже', 'уже', 'там', 'тут', 'этот', 'эта', 'эти', 'мой', 'моя', 'свой', 'своё', 'ним', 'нем', 'чему', 'сну', 'снов', 'сна', 'нему', 'человек', 'человека', 'который', 'которая', 'такой', 'такая'];
+
     public function index(Request $request): View
     {
         $tab = in_array($request->input('tab'), ['pages', 'queries', 'overview', 'loading'], true) ? $request->input('tab') : 'pages';
@@ -57,6 +59,8 @@ class YandexSeoController extends Controller
         }
         $direction = $request->input('direction') === 'asc' ? 'asc' : 'desc';
         $rows = $query->orderBy($sort, $direction)->paginate(25)->withQueryString();
+        $pagesTab = $tab === 'pages';
+        $keywords = $pagesTab ? $this->pageKeywords($rows, $metrikaCounter) : [];
         $tasks = DB::table('yandex_seo_tasks')->where('host_id', $host)->latest('id')->paginate(25, ['*'], 'tasks_page');
         $coverage = DB::table('yandex_seo_coverage')->join('yandex_seo_pages AS p', 'p.id', '=', 'page_id')
             ->where('p.host_id', $host)->whereBetween('date', [$from, $to])->where('status', 'loaded')->count();
@@ -70,7 +74,46 @@ class YandexSeoController extends Controller
         }
         $settings['metrika_counter'] = $metrikaCounter;
 
-        return view('admin.seo.yandex', compact('tab', 'rows', 'tasks', 'totals', 'coverage', 'settings', 'from', 'to'));
+        return view('admin.seo.yandex', compact('tab', 'rows', 'tasks', 'totals', 'coverage', 'settings', 'from', 'to', 'keywords'));
+    }
+
+    private function pageKeywords($rows, string $counter): array
+    {
+        $result = [];
+        if (! $rows->count()) {
+            return $result;
+        }
+        $hashes = [];
+        foreach ($rows as $row) {
+            $hashes[$row->id] = hash('sha256', $row->path);
+        }
+        $pageIds = array_keys($hashes);
+        $webmaster = DB::table('yandex_seo_metrics')->whereIn('page_id', $pageIds)
+            ->whereBetween('date', [now('Europe/Moscow')->subDays(30)->toDateString(), now('Europe/Moscow')->subDay()->toDateString()])
+            ->selectRaw('page_id, query, SUM(impressions) AS impressions')->groupBy('page_id', 'query')
+            ->orderByDesc('impressions')->limit(50 * $rows->count())->get()
+            ->groupBy('page_id')->map(fn ($group) => $group->take(50));
+        $metrika = DB::table('metrika_query_page_stats')->where('counter_id', $counter)->whereIn('path_hash', $hashes)
+            ->whereBetween('date', [now('Europe/Moscow')->subDays(30)->toDateString(), now('Europe/Moscow')->subDay()->toDateString()])
+            ->selectRaw('path_hash, query, SUM(visits) AS visits')->groupBy('path_hash', 'query')
+            ->orderByDesc('visits')->limit(50 * $rows->count())->get()
+            ->groupBy('path_hash')->map(fn ($group) => $group->take(50));
+        foreach ($hashes as $pageId => $hash) {
+            $words = [];
+            foreach ([[$metrika->get($hash, collect()), 'visits'], [$webmaster->get($pageId, collect()), 'impressions']] as [$group, $metric]) {
+                foreach ($group->values() as $i => $row) {
+                    foreach (preg_split('/\s+/u', mb_strtolower(trim((string) $row->query)), -1, PREG_SPLIT_NO_EMPTY) as $word) {
+                        if (mb_strlen($word) < 4 || in_array($word, self::STOP_WORDS, true)) {
+                            continue;
+                        }
+                        $words[$word] = ($words[$word] ?? 0) + (float) $row->{$metric} / ($i + 1);
+                    }
+                }
+            }
+            $result[$pageId] = count($words);
+        }
+
+        return $result;
     }
 
     private function page(int $page): object

@@ -90,6 +90,35 @@ class YandexSeoImportTest extends TestCase
             ->assertOk();
     }
 
+    public function test_pages_list_shows_keyword_counts_per_page(): void
+    {
+        $this->actingAs(\App\Models\User::factory()->create(['role' => 'admin', 'nickname' => 'seo-admin']));
+        Setting::setValue('yandex_seo_host_id', 'example-host');
+        Setting::setValue('yandex_metrika_id', 99999999);
+        $pageId = DB::table('yandex_seo_pages')->insertGetId([
+            'host_id' => 'example-host', 'url_hash' => hash('sha256', 'https://example.test/kw'),
+            'url' => 'https://example.test/kw', 'path' => '/kw', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $hash = hash('sha256', '/kw');
+        $day = now('Europe/Moscow')->subDay()->toDateString();
+        $prior = now('Europe/Moscow')->subDays(31)->toDateString();
+        DB::table('yandex_seo_metrics')->insert([
+            ['page_id' => $pageId, 'date' => $day, 'query_hash' => hash('sha256', 'сон змея'), 'query' => 'сон змея', 'region' => '', 'clicks' => 1, 'impressions' => 5],
+            ['page_id' => $pageId, 'date' => $day, 'query_hash' => hash('sha256', 'для меня'), 'query' => 'для меня', 'region' => '', 'clicks' => 0, 'impressions' => 9],
+        ]);
+        DB::table('metrika_query_page_stats')->insert([
+            'counter_id' => 99999999, 'date' => $day, 'query_hash' => hash('sha256', 'к чему снится змея'),
+            'path_hash' => $hash, 'path' => '/kw', 'query' => 'к чему снится змея', 'visits' => 7, 'users' => 5,
+        ]);
+        DB::table('metrika_query_page_stats')->insert([
+            'counter_id' => 99999999, 'date' => $prior, 'query_hash' => hash('sha256', 'вне окна'),
+            'path_hash' => $hash, 'path' => '/kw', 'query' => 'вне окна', 'visits' => 3, 'users' => 2,
+        ]);
+        $html = $this->get(route('admin.seo.yandex.index', ['tab' => 'pages']))->assertOk()->getContent();
+        $this->assertStringContainsString('>Ключевые слова</th>', $html);
+        $this->assertMatchesRegularExpression('#/kw</button>.*?<td class="p-4">3</td>#s', $html);
+    }
+
     public function test_seo_override_is_applied_to_canonical_page_not_other_rendered_links(): void
     {
         $this->task();
