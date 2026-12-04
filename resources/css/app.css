@@ -635,6 +635,37 @@
     resize: vertical;
 }
 
+.seo-draft-input {
+    display: block;
+    width: 100%;
+    margin-top: 0.25rem;
+    padding: 8px 12px;
+    border-radius: 8px;
+    border: 1px solid #dee2e6;
+    background-color: white;
+    color: #212529;
+    font-family: inherit;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    resize: vertical;
+}
+
+.seo-draft-input:focus {
+    outline: none;
+    border-color: #4263eb;
+    box-shadow: 0 0 0 3px rgba(116, 143, 252, 0.2);
+}
+
+.dark .seo-draft-input {
+    background-color: #2d2d44;
+    border-color: #343a40;
+    color: #f8f9fa;
+}
+
+.dark .seo-draft-input:focus {
+    border-color: #748ffc;
+}
+
 .textarea-expand-wrap {
     position: relative;
 }

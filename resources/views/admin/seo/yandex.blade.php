@@ -6,7 +6,7 @@
         </div>
     </x-slot>
     <div class="py-8 max-w-[1600px] mx-auto px-6 text-gray-900 dark:text-gray-100" x-data="{
-        panel: null, fields: {}, original: {}, error: '', busy: false, confirmed: false, suggestions: [], usedFallback: false,
+        panel: null, fields: {}, original: {}, error: '', busy: false, confirmed: false, suggestions: [], usedFallback: false, copied: '',
         fmtNum(v) { return Number(v || 0).toLocaleString('ru-RU'); },
         fmtSec(v) { const s = Math.round(Number(v || 0)); return s >= 60 ? Math.floor(s / 60) + ' мин ' + (s % 60) + ' сек' : s + ' сек'; },
         async suggestSeo() {
@@ -26,9 +26,22 @@
                 const response = await fetch(url, { headers: { Accept: 'application/json' } });
                 const data = await response.json();
                 if (!response.ok) throw new Error(data.message || 'Не удалось открыть страницу');
-                this.panel = data; this.panel.endpoint = url; this.suggestions = []; this.usedFallback = false;
-                this.fields = { ...data.fields }; this.original = { ...data.fields }; this.confirmed = false;
+                this.panel = data; this.panel.endpoint = url; this.suggestions = []; this.usedFallback = false; this.copied = '';
+                this.resetDraft(data);
             } catch (e) { this.error = e.message; } finally { this.busy = false; }
+        },
+        resetDraft(data) {
+            const current = data.current || {};
+            this.original = { ...data.fields };
+            this.fields = {
+                title: data.fields.title || current.title || '',
+                description: data.fields.description || current.description || '',
+                h1: data.fields.h1 || current.h1 || '',
+            };
+            this.confirmed = false;
+        },
+        draftChanged(field) {
+            return (this.fields[field] || '') !== (this.original[field] || '');
         },
         async savePage() {
             this.error = ''; this.busy = true;
@@ -40,8 +53,29 @@
                 const data = await response.json();
                 if (!response.ok) throw new Error(data.message || 'Не удалось сохранить SEO');
                 const endpoint = this.panel.endpoint; this.panel = data; this.panel.endpoint = endpoint;
-                this.fields = { ...data.fields }; this.original = { ...data.fields }; this.confirmed = false;
+                this.resetDraft(data); this.copied = '';
             } catch (e) { this.error = e.message; } finally { this.busy = false; }
+        },
+        async copyText(text, label) {
+            try {
+                await navigator.clipboard.writeText(text);
+            } catch (e) {
+                const area = document.createElement('textarea');
+                area.value = text;
+                area.setAttribute('readonly', '');
+                area.style.position = 'fixed';
+                area.style.opacity = '0';
+                document.body.appendChild(area);
+                area.select();
+                try {
+                    if (!document.execCommand('copy')) throw new Error('буфер обмена недоступен');
+                } finally { area.remove(); }
+            }
+            this.copied = label;
+        },
+        queryCovered(query) {
+            const haystack = ['title', 'description', 'h1'].map(f => (this.panel?.current?.[f] || '') + ' ' + (this.fields[f] || '')).join(' ').toLowerCase();
+            return query.toLowerCase().split(/\s+/).filter(Boolean).every(word => haystack.includes(word));
         }
     }">
         <p x-show="error" x-text="error" role="alert" class="mb-4 text-red-600"></p>
@@ -164,26 +198,46 @@
                         </section>
                         <section class="border border-gray-200 dark:border-gray-700 rounded-lg p-4">
                             <h4 class="font-semibold mb-3">Черновик правок</h4>
-                            <form @submit.prevent="savePage()" class="space-y-4">
+                            <form @submit.prevent="savePage()" class="space-y-3">
                                 <template x-for="field in ['title', 'description', 'h1']" :key="field">
-                                    <label class="block"><span class="text-sm font-medium" x-text="field"></span>
-                                        <textarea x-model="fields[field]" :maxlength="field === 'description' ? 500 : 255" class="block w-full mt-1 rounded dark:bg-gray-700"></textarea>
-                                        <span class="text-xs block mt-1 break-all text-gray-500 dark:text-gray-400" x-text="(original[field] || panel.current?.[field] || 'Шаблон') + ' → ' + (fields[field] || 'Шаблон')"></span>
-                                    </label>
+                                    <div>
+                                        <div class="flex items-center justify-between gap-2">
+                                            <label class="text-sm font-medium" :for="'draft-' + field" x-text="field"></label>
+                                            <div class="flex items-center gap-3">
+                                                <span class="text-xs" :class="draftChanged(field) ? 'text-amber-600 dark:text-amber-400' : 'text-gray-400 dark:text-gray-500'" x-text="draftChanged(field) ? 'изменено' : 'без изменений'"></span>
+                                                <button type="button" class="text-xs underline" :class="copied === field ? 'text-green-600 dark:text-green-400' : 'text-blue-600 dark:text-blue-400'" x-text="copied === field ? 'Скопировано ✓' : 'Копировать'" @click="copyText(fields[field] || panel.current?.[field] || '', field)"></button>
+                                            </div>
+                                        </div>
+                                        <textarea :id="'draft-' + field" x-model="fields[field]" :maxlength="field === 'description' ? 500 : 255" rows="2" class="seo-draft-input"></textarea>
+                                        <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                                            <span class="tabular-nums" :class="(fields[field] || '').length > (field === 'description' ? 500 : 255) - 30 ? 'text-amber-600 dark:text-amber-400' : 'text-gray-400 dark:text-gray-500'" x-text="(fields[field] || '').length"></span>
+                                            <span class="break-all text-gray-500 dark:text-gray-400" x-text="'Было: ' + (original[field] || panel.current?.[field] || 'Шаблон')"></span>
+                                        </div>
+                                    </div>
                                 </template>
-                                <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="confirmed" required> Подтверждаю ручное применение изменений</label>
+                                <label class="flex items-center gap-2 text-sm"><input type="checkbox" x-model="confirmed" required class="rounded border-gray-300"> Подтверждаю ручное применение изменений</label>
+                                <p class="text-xs text-gray-500 dark:text-gray-400">Очистите поле и сохраните, чтобы вернуть стандартный шаблон.</p>
                                 <p x-show="error" x-text="error" class="text-red-600 text-sm"></p>
-                                <button :disabled="busy || !confirmed" class="bg-blue-600 text-white px-4 py-2 rounded disabled:opacity-50">Применить SEO</button>
+                                <div class="flex items-center gap-3">
+                                    <button :disabled="busy || !confirmed" class="bg-blue-600 text-white px-4 py-2 rounded disabled:opacity-50">Применить SEO</button>
+                                    <button type="button" :disabled="busy" @click="resetDraft(panel)" class="text-sm underline">Сбросить черновик</button>
+                                </div>
                             </form>
                         </section>
                         <section>
                             <h4 class="font-semibold mb-3">ИИ-рекомендации</h4>
-                            <p class="text-sm mb-3 text-gray-500 dark:text-gray-400">ИИ использует URL, заголовок Яндекса, ручные SEO-поля и загруженные запросы. Полный текст страницы не передаётся. Варианты не применяются автоматически.</p>
+                            <p class="text-sm mb-3 text-gray-500 dark:text-gray-400">ИИ получает URL, заголовок Яндекса, ручные SEO-поля, текущие title/description/h1 и запросы (Вебмастер + Метрика). Полный текст страницы не передаётся. Варианты не применяются автоматически.</p>
                             <button type="button" @click="suggestSeo()" :disabled="busy" class="bg-purple-600 text-white px-4 py-2 rounded disabled:opacity-50">Получить варианты</button>
                             <p x-show="suggestions.length" x-text="usedFallback ? 'Использован резервный канал' : 'Использован основной канал'" class="my-3 text-sm"></p>
                             <template x-for="(suggestion, index) in suggestions" :key="index">
                                 <div class="border border-purple-200 dark:border-purple-800 bg-purple-50 dark:bg-purple-900/30 rounded-lg p-4 my-3 space-y-2">
-                                    <template x-for="field in ['title', 'description', 'h1']" :key="field"><p class="break-all text-sm" x-text="field + ': ' + suggestion[field]"></p></template>
+                                    <template x-for="field in ['title', 'description', 'h1']" :key="field">
+                                        <p class="break-all text-sm">
+                                            <span class="font-semibold uppercase text-xs mr-1" x-text="field"></span>
+                                            <span x-text="suggestion[field]"></span>
+                                            <button type="button" class="ml-1 underline text-xs" :class="copied === 'вариант ' + (index + 1) + ', ' + field ? 'text-green-600 dark:text-green-400' : 'text-purple-700 dark:text-purple-300'" x-text="copied === 'вариант ' + (index + 1) + ', ' + field ? 'Скопировано ✓' : 'копировать'" @click="copyText(suggestion[field], 'вариант ' + (index + 1) + ', ' + field)"></button>
+                                        </p>
+                                    </template>
                                     <p class="text-sm text-gray-500 dark:text-gray-400" x-text="suggestion.reason"></p>
                                     <button type="button" @click="fields = { title: suggestion.title, description: suggestion.description, h1: suggestion.h1 }; confirmed = false" class="text-purple-700 dark:text-purple-300 underline text-sm">Перенести в черновик для проверки</button>
                                 </div>
@@ -193,12 +247,19 @@
                             <h4 class="font-semibold mb-3">Запросы страницы (Метрика, посадочная)</h4>
                             <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
                                 <table class="w-full text-left text-sm">
-                                    <thead class="bg-gray-50 dark:bg-gray-900/50"><tr><th class="px-3 py-2">Запрос</th><th class="px-3 py-2 text-right">Визиты</th><th class="px-3 py-2 text-right">Посетители</th></tr></thead>
+                                    <thead class="bg-gray-50 dark:bg-gray-900/50"><tr><th class="px-3 py-2">Запрос</th><th class="px-3 py-2 text-right">Визиты</th><th class="px-3 py-2 text-right">Посетители</th><th class="px-3 py-2">Покрытие</th></tr></thead>
                                     <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
                                         <template x-for="query in (panel.page_queries || [])" :key="query.query">
-                                            <tr><td class="px-3 py-2" x-text="query.query"></td><td class="px-3 py-2 text-right tabular-nums" x-text="fmtNum(query.visits)"></td><td class="px-3 py-2 text-right tabular-nums" x-text="fmtNum(query.users)"></td></tr>
+                                            <tr>
+                                                <td class="px-3 py-2" x-text="query.query"></td>
+                                                <td class="px-3 py-2 text-right tabular-nums" x-text="fmtNum(query.visits)"></td>
+                                                <td class="px-3 py-2 text-right tabular-nums" x-text="fmtNum(query.users)"></td>
+                                                <td class="px-3 py-2 whitespace-nowrap">
+                                                    <span :class="queryCovered(query.query) ? 'text-green-600 dark:text-green-400' : 'text-amber-600 dark:text-amber-400'" x-text="queryCovered(query.query) ? '✓ есть' : '+ добавить'"></span>
+                                                </td>
+                                            </tr>
                                         </template>
-                                        <tr x-show="!(panel.page_queries || []).length"><td colspan="3" class="px-3 py-4 text-gray-500 dark:text-gray-400">Пока нет данных Метрики о поисковых визитах этой страницы.</td></tr>
+                                        <tr x-show="!(panel.page_queries || []).length"><td colspan="4" class="px-3 py-4 text-gray-500 dark:text-gray-400">Пока нет данных Метрики о поисковых визитах этой страницы.</td></tr>
                                     </tbody>
                                 </table>
                             </div>
@@ -208,12 +269,19 @@
                             <h4 class="font-semibold mb-3">Запросы страницы (Вебмастер)</h4>
                             <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
                                 <table class="w-full text-left text-sm">
-                                    <thead class="bg-gray-50 dark:bg-gray-900/50"><tr><th class="px-3 py-2">Запрос</th><th class="px-3 py-2 text-right">Показы</th><th class="px-3 py-2 text-right">Клики</th></tr></thead>
+                                    <thead class="bg-gray-50 dark:bg-gray-900/50"><tr><th class="px-3 py-2">Запрос</th><th class="px-3 py-2 text-right">Показы</th><th class="px-3 py-2 text-right">Клики</th><th class="px-3 py-2">Покрытие</th></tr></thead>
                                     <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
                                         <template x-for="query in (panel.queries || [])" :key="query.query">
-                                            <tr><td class="px-3 py-2" x-text="query.query"></td><td class="px-3 py-2 text-right tabular-nums" x-text="fmtNum(query.impressions)"></td><td class="px-3 py-2 text-right tabular-nums" x-text="fmtNum(query.clicks)"></td></tr>
+                                            <tr>
+                                                <td class="px-3 py-2" x-text="query.query"></td>
+                                                <td class="px-3 py-2 text-right tabular-nums" x-text="fmtNum(query.impressions)"></td>
+                                                <td class="px-3 py-2 text-right tabular-nums" x-text="fmtNum(query.clicks)"></td>
+                                                <td class="px-3 py-2 whitespace-nowrap">
+                                                    <span :class="queryCovered(query.query) ? 'text-green-600 dark:text-green-400' : 'text-amber-600 dark:text-amber-400'" x-text="queryCovered(query.query) ? '✓ есть' : '+ добавить'"></span>
+                                                </td>
+                                            </tr>
                                         </template>
-                                        <tr x-show="!(panel.queries || []).length"><td colspan="3" class="px-3 py-4 text-gray-500 dark:text-gray-400">Выгрузки Вебмастера пока недоступны.</td></tr>
+                                        <tr x-show="!(panel.queries || []).length"><td colspan="4" class="px-3 py-4 text-gray-500 dark:text-gray-400">Выгрузки Вебмастера пока недоступны.</td></tr>
                                     </tbody>
                                 </table>
                             </div>
