@@ -51,7 +51,7 @@ class YandexSeoController extends Controller
                 $query->where('p.path', 'like', '%'.$search.'%');
             }
         }
-        $sort = in_array($request->input('sort'), ['clicks', 'impressions', 'ctr', 'metrika_visits', 'metrika_users'], true) ? $request->input('sort') : 'impressions';
+        $sort = in_array($request->input('sort'), ['clicks', 'impressions', 'ctr', 'metrika_visits', 'metrika_users'], true) ? $request->input('sort') : 'metrika_visits';
         if ($tab === 'pages') {
             $sort = in_array($request->input('sort'), ['seo_updated_at'], true) ? $request->input('sort') : $sort;
         }
