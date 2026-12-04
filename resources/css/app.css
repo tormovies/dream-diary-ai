@@ -666,6 +666,26 @@
     border-color: #748ffc;
 }
 
+.kw-mark {
+    background: none;
+    color: inherit;
+    font-weight: 700;
+    padding: 0;
+    border-bottom: 2px solid #37b24d;
+}
+
+.kw-mark.partial {
+    border-bottom: 2px dotted #f59f00;
+}
+
+.dark .kw-mark {
+    border-bottom-color: #69db7c;
+}
+
+.dark .kw-mark.partial {
+    border-bottom-color: #ffd43b;
+}
+
 .textarea-expand-wrap {
     position: relative;
 }

@@ -5,6 +5,9 @@
             <a href="{{ route('admin.seo.index') }}">Управление SEO</a>
         </div>
     </x-slot>
+    <script>
+        const SEO_STOP_WORDS = new Set(['это', 'как', 'или', 'для', 'что', 'какой', 'какая', 'почему', 'когда', 'есть', 'был', 'быть', 'его', 'она', 'они', 'мне', 'себе', 'себя', 'всё', 'все', 'весь', 'очень', 'более', 'менее', 'если', 'чтоб', 'чтобы', 'тоже', 'также', 'даже', 'уже', 'там', 'тут', 'этот', 'эта', 'эти', 'мой', 'моя', 'свой', 'своё', 'ним', 'нем', 'чему', 'сну', 'снов', 'сна', 'нему', 'человек', 'человека', 'который', 'которая', 'такой', 'такая']);
+    </script>
     <div class="py-8 max-w-[1600px] mx-auto px-6 text-gray-900 dark:text-gray-100" x-data="{
         panel: null, fields: {}, original: {}, error: '', busy: false, confirmed: false, suggestions: [], usedFallback: false, copied: '',
         fmtNum(v) { return Number(v || 0).toLocaleString('ru-RU'); },
@@ -76,6 +79,55 @@
         queryCovered(query) {
             const haystack = ['title', 'description', 'h1'].map(f => (this.panel?.current?.[f] || '') + ' ' + (this.fields[f] || '')).join(' ').toLowerCase();
             return query.toLowerCase().split(/\s+/).filter(Boolean).every(word => haystack.includes(word));
+        },
+        keywords() {
+            const words = new Map();
+            [['page_queries', 'visits'], ['queries', 'impressions']].forEach(([key, metric]) => {
+                (this.panel?.[key] || []).forEach((row, i) => {
+                    row.query.toLowerCase().split(/\s+/).filter(Boolean).forEach(word => {
+                        if (word.length < 4 || SEO_STOP_WORDS.has(word)) return;
+                        const weight = (words.get(word)?.weight || 0) + (Number(row[metric]) || 0) / (i + 1);
+                        words.set(word, { word, weight });
+                    });
+                });
+            });
+            return [...words.values()].sort((a, b) => b.weight - a.weight);
+        },
+        wordStem(word) {
+            return word.toLowerCase().replace(/[аеёиоуыэюяьъ]/g, '').slice(0, 4);
+        },
+        wordMatches(word, text) {
+            const lower = (text || '').toLowerCase();
+            if (lower.includes(word)) return 'exact';
+            const stem = this.wordStem(word);
+            if (stem.length < 2) return false;
+            return lower.split(/[^а-яёa-z0-9]+/).some(w => w && this.wordStem(w).startsWith(stem)) ? 'partial' : false;
+        },
+        highlight(text) {
+            const words = this.keywords().map(k => k.word);
+            const source = String(text || '');
+            if (!words.length || !source) return [{ text: source, mark: false }];
+            const re = new RegExp('(' + words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')[а-яёa-z]*', 'gi');
+            const parts = [];
+            let last = 0;
+            source.replace(re, (match, group, offset) => {
+                if (offset > last) parts.push({ text: source.slice(last, offset), mark: false });
+                const word = words.find(w => match.toLowerCase().startsWith(w));
+                parts.push({ text: match, mark: this.wordMatches(word, source) || 'partial' });
+                last = offset + match.length;
+                return match;
+            });
+            if (last < source.length) parts.push({ text: source.slice(last), mark: false });
+            return parts;
+        },
+        missingWords(texts) {
+            const covered = new Set();
+            const all = (this.keywords() || []).filter(k => {
+                const hit = texts.some(t => this.wordMatches(k.word, t));
+                if (hit) covered.add(k.word);
+                return !hit;
+            });
+            return { missing: all.map(k => k.word), covered: covered.size, total: (this.keywords() || []).length };
         }
     }">
         <p x-show="error" x-text="error" role="alert" class="mb-4 text-red-600"></p>
@@ -234,10 +286,16 @@
                                     <template x-for="field in ['title', 'description', 'h1']" :key="field">
                                         <p class="break-all text-sm">
                                             <span class="font-semibold uppercase text-xs mr-1" x-text="field"></span>
-                                            <span x-text="suggestion[field]"></span>
+                                            <template x-for="(part, pi) in highlight(suggestion[field])" :key="pi"><span :class="part.mark === 'exact' ? 'kw-mark' : (part.mark === 'partial' ? 'kw-mark partial' : '')" x-text="part.text"></span></template>
                                             <button type="button" class="ml-1 underline text-xs" :class="copied === 'вариант ' + (index + 1) + ', ' + field ? 'text-green-600 dark:text-green-400' : 'text-purple-700 dark:text-purple-300'" x-text="copied === 'вариант ' + (index + 1) + ', ' + field ? 'Скопировано ✓' : 'копировать'" @click="copyText(suggestion[field], 'вариант ' + (index + 1) + ', ' + field)"></button>
                                         </p>
                                     </template>
+                                    <div class="flex flex-wrap items-center gap-1 text-xs">
+                                        <span class="text-gray-600 dark:text-gray-300" x-text="'Ключевики: ' + missingWords(['title', 'description', 'h1'].map(f => suggestion[f])).covered + ' из ' + missingWords(['title', 'description', 'h1'].map(f => suggestion[f])).total"></span>
+                                        <template x-for="word in missingWords(['title', 'description', 'h1'].map(f => suggestion[f])).missing" :key="word">
+                                            <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200" x-text="word"></span>
+                                        </template>
+                                    </div>
                                     <p class="text-sm text-gray-500 dark:text-gray-400" x-text="suggestion.reason"></p>
                                     <button type="button" @click="fields = { title: suggestion.title, description: suggestion.description, h1: suggestion.h1 }; confirmed = false" class="text-purple-700 dark:text-purple-300 underline text-sm">Перенести в черновик для проверки</button>
                                 </div>
