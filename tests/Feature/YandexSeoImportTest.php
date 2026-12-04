@@ -188,7 +188,8 @@ class YandexSeoImportTest extends TestCase
         \Illuminate\Support\Facades\Http::assertSent(function ($request) {
             $prompt = $request['messages'][0]['content'] ?? '';
 
-            return str_contains($prompt, 'дословно') && str_contains($prompt, 'metrika_page_queries');
+            return str_contains($prompt, 'дословно') && str_contains($prompt, 'metrika_page_queries')
+                && str_contains($prompt, 'title 55–60') && str_contains($prompt, 'description 150–160');
         });
     }
 

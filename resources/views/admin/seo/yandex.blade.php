@@ -128,6 +128,17 @@
                 return !hit;
             });
             return { missing: all.map(k => k.word), covered: covered.size, total: (this.keywords() || []).length };
+        },
+        lengthInfo(field, text) {
+            const target = { title: [55, 60], description: [150, 160], h1: null }[field] || null;
+            const length = String(text || '').length;
+            const inRange = !target || (length >= target[0] && length <= target[1]);
+            return { length, target, inRange, label: this.lengthLabel(field, length, target) };
+        },
+        lengthLabel(field, length, target) {
+            const plural = n => n % 10 === 1 && n % 100 !== 11 ? 'знак' : ([2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'знака' : 'знаков');
+            if (!target) return field === 'h1' ? length + ' ' + plural(length) + ' · краткий' : length + ' ' + plural(length);
+            return length + ' ' + plural(length) + ' · рекомендуется ' + target[0] + '–' + target[1];
         }
     }">
         <p x-show="error" x-text="error" role="alert" class="mb-4 text-red-600"></p>
@@ -290,6 +301,11 @@
                                             <button type="button" class="ml-1 underline text-xs" :class="copied === 'вариант ' + (index + 1) + ', ' + field ? 'text-green-600 dark:text-green-400' : 'text-purple-700 dark:text-purple-300'" x-text="copied === 'вариант ' + (index + 1) + ', ' + field ? 'Скопировано ✓' : 'копировать'" @click="copyText(suggestion[field], 'вариант ' + (index + 1) + ', ' + field)"></button>
                                         </p>
                                     </template>
+                                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                                        <template x-for="field in ['title', 'description', 'h1']" :key="'len-' + field">
+                                            <span class="tabular-nums" :class="lengthInfo(field, suggestion[field]).inRange ? 'text-green-600 dark:text-green-400' : 'text-amber-600 dark:text-amber-400'" x-text="field + ': ' + lengthInfo(field, suggestion[field]).label"></span>
+                                        </template>
+                                    </div>
                                     <div class="flex flex-wrap items-center gap-1 text-xs">
                                         <span class="text-gray-600 dark:text-gray-300" x-text="'Ключевики: ' + missingWords(['title', 'description', 'h1'].map(f => suggestion[f])).covered + ' из ' + missingWords(['title', 'description', 'h1'].map(f => suggestion[f])).total"></span>
                                         <template x-for="word in missingWords(['title', 'description', 'h1'].map(f => suggestion[f])).missing" :key="word">

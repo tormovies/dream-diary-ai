@@ -82,7 +82,8 @@ class DeepSeekService
             .'(например, «член» не превращай в «фаллос» или «половой орган»). Точность вхождения запроса важнее гладкости стиля. '
             .'В поле reason соблюдай нейтральный тон. '
             .'Верни только JSON: {"suggestions":[{"title":"", "description":"", "h1":"", "reason":""}]}. '
-            .'Title до 255 символов, description до 500, h1 до 255, reason до 2000. Данные: '
+            .'Title до 255 символов, description до 500, h1 до 255, reason до 2000. '
+            .'Целевые длины: title 55–60 символов (включая пробелы), description 150–160 символов, h1 краткий. Данные: '
             .json_encode($context, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         $request = $this->buildChatRequest($prompt, 3000);
         $timeout = max(10, min(120, (int) Setting::getValue('deepseek_http_timeout', 600)));
