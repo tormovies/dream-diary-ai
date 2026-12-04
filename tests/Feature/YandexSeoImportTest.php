@@ -68,6 +68,28 @@ class YandexSeoImportTest extends TestCase
         $this->getJson(route('admin.seo.yandex.detail', $page))->assertOk()->assertJsonPath('history.0.after.h1', 'Manual heading');
     }
 
+    public function test_pages_list_marks_edited_pages_and_sorts_by_edit_date(): void
+    {
+        $this->actingAs(\App\Models\User::factory()->create(['role' => 'admin', 'nickname' => 'seo-admin']));
+        Setting::setValue('yandex_seo_host_id', 'example-host');
+        DB::table('yandex_seo_pages')->insert([
+            ['host_id' => 'example-host', 'url_hash' => hash('sha256', 'https://example.test/edited'),
+                'url' => 'https://example.test/edited', 'path' => '/edited', 'created_at' => now(), 'updated_at' => now()],
+            ['host_id' => 'example-host', 'url_hash' => hash('sha256', 'https://example.test/plain'),
+                'url' => 'https://example.test/plain', 'path' => '/plain', 'created_at' => now(), 'updated_at' => now()],
+        ]);
+        DB::table('seo_url_overrides')->insert([
+            'path_hash' => hash('sha256', '/edited'), 'path' => '/edited', 'title' => 'Edited title',
+            'description' => null, 'h1' => null, 'created_at' => now()->subDay(), 'updated_at' => now(),
+        ]);
+        $html = $this->get(route('admin.seo.yandex.index', ['tab' => 'pages', 'sort' => 'seo_updated_at', 'direction' => 'desc']))
+            ->assertOk()->getContent();
+        $this->assertStringContainsString('✎ применены', $html);
+        $this->assertGreaterThan(mb_strpos($html, '/edited'), mb_strpos($html, '/plain'), 'Edited page should sort first by edit date');
+        $this->get(route('admin.seo.yandex.index', ['tab' => 'pages', 'sort' => 'seo_updated_at', 'direction' => 'asc']))
+            ->assertOk();
+    }
+
     public function test_seo_override_is_applied_to_canonical_page_not_other_rendered_links(): void
     {
         $this->task();

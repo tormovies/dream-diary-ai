@@ -28,10 +28,12 @@ class YandexSeoController extends Controller
         $totals = (clone $metrics)->join('yandex_seo_pages', 'yandex_seo_pages.id', '=', 'yandex_seo_metrics.page_id')
             ->where('host_id', $host)->selectRaw('COALESCE(SUM(clicks), 0) AS clicks, COALESCE(SUM(impressions), 0) AS impressions')->first();
         $aggregates = (clone $metrics)->selectRaw('page_id, SUM(clicks) AS clicks, SUM(impressions) AS impressions')->groupBy('page_id');
+        $overrides = DB::table('seo_url_overrides')->select('path', 'updated_at');
         $query = DB::table('yandex_seo_pages AS p')->where('p.host_id', $host)
             ->leftJoinSub($aggregates, 'm', 'm.page_id', '=', 'p.id')
             ->leftJoinSub($metrikaPageTotals, 'mp', 'mp.path', '=', 'p.path')
-            ->selectRaw('p.*, COALESCE(m.clicks, 0) AS clicks, COALESCE(m.impressions, 0) AS impressions, CASE WHEN m.impressions > 0 THEN 100.0 * m.clicks / m.impressions ELSE 0 END AS ctr, COALESCE(mp.visits, 0) AS metrika_visits, COALESCE(mp.users, 0) AS metrika_users, COALESCE(mp.pageviews, 0) AS metrika_pageviews');
+            ->leftJoinSub($overrides, 'o', 'o.path', '=', 'p.path')
+            ->selectRaw('p.*, COALESCE(m.clicks, 0) AS clicks, COALESCE(m.impressions, 0) AS impressions, CASE WHEN m.impressions > 0 THEN 100.0 * m.clicks / m.impressions ELSE 0 END AS ctr, COALESCE(mp.visits, 0) AS metrika_visits, COALESCE(mp.users, 0) AS metrika_users, COALESCE(mp.pageviews, 0) AS metrika_pageviews, o.updated_at AS seo_updated_at');
         if ($tab === 'queries') {
             $webmaster = (clone $metrics)->join('yandex_seo_pages AS p', 'p.id', '=', 'yandex_seo_metrics.page_id')->where('p.host_id', $host)
                 ->selectRaw('query, query_hash, SUM(clicks) AS clicks, SUM(impressions) AS impressions, CASE WHEN SUM(impressions) > 0 THEN 100.0 * SUM(clicks) / SUM(impressions) ELSE 0 END AS ctr')
@@ -50,6 +52,9 @@ class YandexSeoController extends Controller
             }
         }
         $sort = in_array($request->input('sort'), ['clicks', 'impressions', 'ctr', 'metrika_visits', 'metrika_users'], true) ? $request->input('sort') : 'impressions';
+        if ($tab === 'pages') {
+            $sort = in_array($request->input('sort'), ['seo_updated_at'], true) ? $request->input('sort') : $sort;
+        }
         $direction = $request->input('direction') === 'asc' ? 'asc' : 'desc';
         $rows = $query->orderBy($sort, $direction)->paginate(25)->withQueryString();
         $tasks = DB::table('yandex_seo_tasks')->where('host_id', $host)->latest('id')->paginate(25, ['*'], 'tasks_page');
