@@ -9,7 +9,7 @@
         const SEO_STOP_WORDS = new Set(['это', 'как', 'или', 'для', 'что', 'какой', 'какая', 'почему', 'когда', 'есть', 'был', 'быть', 'его', 'она', 'они', 'мне', 'себе', 'себя', 'всё', 'все', 'весь', 'очень', 'более', 'менее', 'если', 'чтоб', 'чтобы', 'тоже', 'также', 'даже', 'уже', 'там', 'тут', 'этот', 'эта', 'эти', 'мой', 'моя', 'свой', 'своё', 'ним', 'нем', 'чему', 'сну', 'снов', 'сна', 'нему', 'человек', 'человека', 'который', 'которая', 'такой', 'такая']);
     </script>
     <div class="py-8 max-w-[1600px] mx-auto px-6 text-gray-900 dark:text-gray-100" x-data="{
-        panel: null, fields: {}, original: {}, error: '', busy: false, confirmed: false, suggestions: [], usedFallback: false, copied: '',
+        panel: null, fields: {}, original: {}, error: '', busy: false, confirmed: false, suggestions: [], usedFallback: false, copied: '', inserted: '',
         fmtNum(v) { return Number(v || 0).toLocaleString('ru-RU'); },
         fmtSec(v) { const s = Math.round(Number(v || 0)); return s >= 60 ? Math.floor(s / 60) + ' мин ' + (s % 60) + ' сек' : s + ' сек'; },
         async suggestSeo() {
@@ -29,7 +29,7 @@
                 const response = await fetch(url, { headers: { Accept: 'application/json' } });
                 const data = await response.json();
                 if (!response.ok) throw new Error(data.message || 'Не удалось открыть страницу');
-                this.panel = data; this.panel.endpoint = url; this.suggestions = []; this.usedFallback = false; this.copied = '';
+                this.panel = data; this.panel.endpoint = url; this.suggestions = []; this.usedFallback = false; this.copied = ''; this.inserted = '';
                 this.resetDraft(data);
             } catch (e) { this.error = e.message; } finally { this.busy = false; }
         },
@@ -56,7 +56,7 @@
                 const data = await response.json();
                 if (!response.ok) throw new Error(data.message || 'Не удалось сохранить SEO');
                 const endpoint = this.panel.endpoint; this.panel = data; this.panel.endpoint = endpoint;
-                this.resetDraft(data); this.copied = '';
+                this.resetDraft(data); this.copied = ''; this.inserted = '';
             } catch (e) { this.error = e.message; } finally { this.busy = false; }
         },
         async copyText(text, label) {
@@ -75,6 +75,10 @@
                 } finally { area.remove(); }
             }
             this.copied = label;
+        },
+        applySuggestion(field, text, label) {
+            this.fields[field] = text;
+            this.inserted = label;
         },
         queryCovered(query) {
             const haystack = ['title', 'description', 'h1'].map(f => (this.panel?.current?.[f] || '') + ' ' + (this.fields[f] || '')).join(' ').toLowerCase();
@@ -298,7 +302,7 @@
                                         <p class="break-all text-sm">
                                             <span class="font-semibold uppercase text-xs mr-1" x-text="field"></span>
                                             <template x-for="(part, pi) in highlight(suggestion[field])" :key="pi"><span :class="part.mark === 'exact' ? 'kw-mark' : (part.mark === 'partial' ? 'kw-mark partial' : '')" x-text="part.text"></span></template>
-                                            <button type="button" class="ml-1 underline text-xs" :class="copied === 'вариант ' + (index + 1) + ', ' + field ? 'text-green-600 dark:text-green-400' : 'text-purple-700 dark:text-purple-300'" x-text="copied === 'вариант ' + (index + 1) + ', ' + field ? 'Скопировано ✓' : 'копировать'" @click="copyText(suggestion[field], 'вариант ' + (index + 1) + ', ' + field)"></button>
+                                            <button type="button" class="ml-1 underline text-xs" :class="inserted === 'вариант ' + (index + 1) + ', ' + field ? 'text-green-600 dark:text-green-400' : 'text-purple-700 dark:text-purple-300'" x-text="inserted === 'вариант ' + (index + 1) + ', ' + field ? 'Вставлено ✓ — в черновике' : 'вставить в черновик'" @click="applySuggestion(field, suggestion[field], 'вариант ' + (index + 1) + ', ' + field)"></button>
                                         </p>
                                     </template>
                                     <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
