@@ -28,10 +28,15 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Глобальный per-IP лимит (240 запросов/мин) и троттлинг дорогих POST-ов
+        $middleware->append(\Illuminate\Routing\Middleware\ThrottleRequests::class.':global-ip');
         $middleware->alias([
             'admin' => \App\Http\Middleware\EnsureUserIsAdmin::class,
+            'throttle-analyzer' => \Illuminate\Routing\Middleware\ThrottleRequests::class.':dream-analyzer',
         ]);
 
+        // Блокировка IP/CIDR — самое первое, до редиректов и 410
+        $middleware->prepend(\App\Http\Middleware\BlockBlockedIp::class);
         // 301 редиректы из БД — до маршрутизации (prepend идёт в начало стека)
         $middleware->prepend(\App\Http\Middleware\RedirectFromDatabase::class);
         // 410 Gone — раньше редиректов: удалённые URL не должны уходить по 301

@@ -42,7 +42,9 @@ Route::get('/activity', [\App\Http\Controllers\ActivityController::class, 'index
 
 // Анализатор снов (доступен всем)
 Route::get('/tolkovanie-snov', [\App\Http\Controllers\DreamAnalyzerController::class, 'create'])->name('dream-analyzer.create');
-Route::post('/tolkovanie-snov', [\App\Http\Controllers\DreamAnalyzerController::class, 'store'])->name('dream-analyzer.store');
+Route::post('/tolkovanie-snov', [\App\Http\Controllers\DreamAnalyzerController::class, 'store'])
+    ->middleware('throttle-analyzer')
+    ->name('dream-analyzer.store');
 Route::post('/tolkovanie-snov/{hash}/process', [\App\Http\Controllers\DreamAnalyzerController::class, 'processAnalysis'])->name('dream-analyzer.process');
 Route::get('/tolkovanie-snov/{hash}/status', [\App\Http\Controllers\DreamAnalyzerController::class, 'status'])->name('dream-analyzer.status');
 Route::post('/tolkovanie-snov/{hash}/retry', [\App\Http\Controllers\DreamAnalyzerController::class, 'retry'])->name('dream-analyzer.retry');
