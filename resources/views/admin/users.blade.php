@@ -5,6 +5,11 @@
                 {{ __('Управление пользователями') }}
             </h2>
             <div class="flex gap-2 flex-wrap">
+                <a href="{{ route('admin.blocked-ips.index') }}"
+                   class="inline-block font-bold py-2 px-4 rounded no-underline hover:opacity-90"
+                   style="background-color:#dc2626;color:#fff;">
+                    Блокировка IP
+                </a>
                 <a href="{{ route('admin.blocked-emails.index') }}"
                    class="inline-block font-bold py-2 px-4 rounded no-underline hover:opacity-90"
                    style="background-color:#d97706;color:#fff;">

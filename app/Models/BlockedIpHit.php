@@ -22,6 +22,11 @@ class BlockedIpHit extends Model
         ];
     }
 
+    public function blockedIp()
+    {
+        return $this->belongsTo(BlockedIp::class);
+    }
+
     protected static function booted(): void
     {
         static::creating(fn ($hit) => $hit->created_at ??= now());
