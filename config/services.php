@@ -35,4 +35,8 @@ return [
         ],
     ],
 
+    'geoip' => [
+        'db_path' => env('GEOIP_DB_PATH', 'storage/app/geoip/GeoLite2-Country.mmdb'),
+    ],
+
 ];

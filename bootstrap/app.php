@@ -37,6 +37,8 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Блокировка IP/CIDR — самое первое, до редиректов и 410
         $middleware->prepend(\App\Http\Middleware\BlockBlockedIp::class);
+        // Гео-блокировка стран (blocked_countries) — сразу после IP-блока
+        $middleware->prepend(\App\Http\Middleware\BlockBlockedCountry::class);
         // 301 редиректы из БД — до маршрутизации (prepend идёт в начало стека)
         $middleware->prepend(\App\Http\Middleware\RedirectFromDatabase::class);
         // 410 Gone — раньше редиректов: удалённые URL не должны уходить по 301

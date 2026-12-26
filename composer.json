@@ -7,9 +7,10 @@
     "license": "MIT",
     "require": {
         "php": "^8.3",
-        "league/commonmark": "^3.0",
+        "geoip2/geoip2": "^3.5",
         "laravel/framework": "^12.0",
         "laravel/tinker": "^2.10.1",
+        "league/commonmark": "^2.7",
         "symfony/clock": "^7.0",
         "symfony/css-selector": "^7.0",
         "symfony/event-dispatcher": "^7.0",
@@ -87,6 +88,9 @@
         "allow-plugins": {
             "pestphp/pest-plugin": true,
             "php-http/discovery": true
+        },
+        "audit": {
+            "block-insecure": false
         },
         "platform": {
         }

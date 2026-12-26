@@ -3,14 +3,18 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\BlockedCountry;
 use App\Models\BlockedIp;
 use App\Models\BlockedIpHit;
+use App\Services\GeoIpService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class AdminBlockedIpController extends Controller
 {
+    public function __construct(private GeoIpService $geoIp) {}
+
     public function index(Request $request): View
     {
         $query = BlockedIp::query()->orderByDesc('is_active')->orderByDesc('last_hit_at')->orderByDesc('id');
@@ -40,7 +44,12 @@ class AdminBlockedIpController extends Controller
             ->limit(20)
             ->get();
 
-        return view('admin.blocked-ips.index', compact('blockedIps', 'recentHits'));
+        $blockedCountries = BlockedCountry::query()->orderByDesc('is_active')->orderByDesc('last_hit_at')->orderByDesc('id')->get();
+
+        return view('admin.blocked-ips.index', array_merge(
+            compact('blockedIps', 'recentHits', 'blockedCountries'),
+            ['geoipReady' => $this->geoIp->dbExists(), 'geoipPath' => $this->geoIp->dbPath()]
+        ));
     }
 
     public function store(Request $request): RedirectResponse
@@ -92,5 +101,47 @@ class AdminBlockedIpController extends Controller
         return redirect()
             ->route('admin.blocked-ips.index')
             ->with('success', 'Разблокировано (запись удалена): '.$cidr);
+    }
+
+    public function storeCountry(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'code' => 'required|string|max:5',
+            'note' => 'nullable|string|max:255',
+        ]);
+
+        $code = BlockedCountry::normalizeCode($validated['code']);
+
+        if ($code === null) {
+            return back()->withErrors(['country_code' => 'Нужен код страны из двух букв: SG, CN, IN...']);
+        }
+
+        $blocked = BlockedCountry::query()->updateOrCreate(
+            ['code' => $code],
+            ['note' => trim((string) ($validated['note'] ?? '')), 'is_active' => true]
+        );
+
+        return redirect()
+            ->route('admin.blocked-ips.index')
+            ->with('success', ($blocked->wasRecentlyCreated ? 'Страна заблокирована: ' : 'Запись обновлена: ').$code);
+    }
+
+    public function toggleCountry(BlockedCountry $blockedCountry): RedirectResponse
+    {
+        $blockedCountry->update(['is_active' => ! $blockedCountry->is_active]);
+
+        return redirect()
+            ->route('admin.blocked-ips.index')
+            ->with('success', ($blockedCountry->is_active ? 'Гео-блок включён: ' : 'Гео-блок выключен: ').$blockedCountry->code);
+    }
+
+    public function destroyCountry(BlockedCountry $blockedCountry): RedirectResponse
+    {
+        $code = $blockedCountry->code;
+        $blockedCountry->delete();
+
+        return redirect()
+            ->route('admin.blocked-ips.index')
+            ->with('success', 'Гео-блок удалён: '.$code);
     }
 }

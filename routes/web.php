@@ -150,6 +150,9 @@ Route::middleware('auth')->group(function () {
         Route::post('/blocked-ips', [\App\Http\Controllers\Admin\AdminBlockedIpController::class, 'store'])->name('blocked-ips.store');
         Route::post('/blocked-ips/{blockedIp}/toggle', [\App\Http\Controllers\Admin\AdminBlockedIpController::class, 'toggle'])->name('blocked-ips.toggle');
         Route::delete('/blocked-ips/{blockedIp}', [\App\Http\Controllers\Admin\AdminBlockedIpController::class, 'destroy'])->name('blocked-ips.destroy');
+        Route::post('/blocked-ips/countries', [\App\Http\Controllers\Admin\AdminBlockedIpController::class, 'storeCountry'])->name('blocked-ips.countries.store');
+        Route::post('/blocked-ips/countries/{blockedCountry}/toggle', [\App\Http\Controllers\Admin\AdminBlockedIpController::class, 'toggleCountry'])->name('blocked-ips.countries.toggle');
+        Route::delete('/blocked-ips/countries/{blockedCountry}', [\App\Http\Controllers\Admin\AdminBlockedIpController::class, 'destroyCountry'])->name('blocked-ips.countries.destroy');
         Route::get('/reports', [\App\Http\Controllers\AdminController::class, 'reports'])->name('reports');
         Route::get('/comments', [\App\Http\Controllers\AdminController::class, 'comments'])->name('comments');
         Route::delete('/comments/{comment}', [\App\Http\Controllers\AdminController::class, 'deleteComment'])->name('comments.destroy');
