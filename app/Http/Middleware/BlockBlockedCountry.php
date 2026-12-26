@@ -9,8 +9,8 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Гео-блокировка стран из таблицы blocked_countries.
- * Выполняется сразу после BlockBlockedIp (prepend в bootstrap/app.php).
+ * Гео-контроль стран из таблицы blocked_countries.
+ * Режимы: block — 403 «Доступ ограничен»; monitor — только логировать и пропускать.
  * Страна не определена или GeoIP-база отсутствует — пропускаем (fail-open).
  */
 class BlockBlockedCountry
@@ -31,9 +31,9 @@ class BlockBlockedCountry
 
     public function handle(Request $request, Closure $next): Response
     {
-        $codes = BlockedCountry::activeCodesCached();
+        $map = BlockedCountry::activeMapCached();
 
-        if ($codes === []) {
+        if ($map === []) {
             return $next($request);
         }
 
@@ -44,11 +44,27 @@ class BlockBlockedCountry
             }
         }
 
-        $country = $this->geoIp->countryForIp((string) $request->ip());
+        $ip = (string) $request->ip();
+        $country = $this->geoIp->countryForIp($ip);
 
-        if ($country !== null && in_array($country, $codes, true)) {
-            BlockedCountry::recordHit($country, '/'.$request->path());
+        if ($country === null || ! isset($map[$country])) {
+            return $next($request);
+        }
 
+        $mode = $map[$country];
+
+        BlockedCountry::recordHit(
+            $country,
+            $mode,
+            $ip,
+            (string) $request->method(),
+            '/'.$request->path(),
+            $ua,
+            (string) $request->header('referer', ''),
+            (string) $request->header('accept-language', ''),
+        );
+
+        if ($mode === BlockedCountry::MODE_BLOCK) {
             return response()
                 ->view('errors.blocked', ['country' => $country], 403)
                 ->withHeaders(['X-Robots-Tag' => 'noindex, nofollow']);

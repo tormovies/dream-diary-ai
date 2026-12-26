@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\BlockedCountry;
 use App\Models\BlockedIp;
 use App\Models\BlockedIpHit;
+use App\Models\CountryRequestLog;
 use App\Services\GeoIpService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -50,6 +51,63 @@ class AdminBlockedIpController extends Controller
             compact('blockedIps', 'recentHits', 'blockedCountries'),
             ['geoipReady' => $this->geoIp->dbExists(), 'geoipPath' => $this->geoIp->dbPath()]
         ));
+    }
+
+    /** Страница наблюдения: журнал заходов из стран в режиме monitor + агрегаты. */
+    public function monitor(Request $request): View
+    {
+        $days = min(30, max(1, (int) $request->query('days', 7)));
+        $since = now()->subDays($days);
+        $filterCode = BlockedCountry::normalizeCode((string) $request->query('country', '')) ?? '';
+        $filterIp = trim((string) $request->query('ip', ''));
+
+        $base = CountryRequestLog::query()->where('created_at', '>=', $since);
+
+        $byPage = (clone $base)
+            ->when($filterCode !== '', fn ($q) => $q->where('country_code', $filterCode))
+            ->selectRaw('path, COUNT(*) c, COUNT(DISTINCT ip_address) ips')
+            ->groupBy('path')->orderByDesc('c')->limit(20)->get();
+
+        $byIp = (clone $base)
+            ->when($filterCode !== '', fn ($q) => $q->where('country_code', $filterCode))
+            ->selectRaw('ip_address, COUNT(*) c, COUNT(DISTINCT path) pages, MIN(created_at) first_seen, MAX(created_at) last_seen')
+            ->groupBy('ip_address')->orderByDesc('c')->limit(20)->get();
+
+        $byAgent = (clone $base)
+            ->when($filterCode !== '', fn ($q) => $q->where('country_code', $filterCode))
+            ->selectRaw('user_agent, COUNT(*) c')
+            ->groupBy('user_agent')->orderByDesc('c')->limit(10)->get();
+
+        $total = (clone $base)
+            ->when($filterCode !== '', fn ($q) => $q->where('country_code', $filterCode))
+            ->count();
+        $totalIps = (clone $base)
+            ->when($filterCode !== '', fn ($q) => $q->where('country_code', $filterCode))
+            ->distinct('ip_address')->count('ip_address');
+
+        $logs = CountryRequestLog::query()
+            ->when($filterCode !== '', fn ($q) => $q->where('country_code', $filterCode))
+            ->when($filterIp !== '', fn ($q) => $q->where('ip_address', 'like', '%'.$filterIp.'%'))
+            ->orderByDesc('id')
+            ->limit(200)
+            ->get();
+
+        return view('admin.blocked-ips.monitor', array_merge(
+            compact('byPage', 'byIp', 'byAgent', 'total', 'totalIps', 'logs', 'days', 'filterCode', 'filterIp'),
+            ['geoipReady' => $this->geoIp->dbExists(), 'geoipPath' => $this->geoIp->dbPath()]
+        ));
+    }
+
+    /** Переключение режима страны block ↔ monitor. */
+    public function toggleCountryMode(BlockedCountry $blockedCountry): RedirectResponse
+    {
+        $blockedCountry->update([
+            'mode' => $blockedCountry->mode === BlockedCountry::MODE_BLOCK ? BlockedCountry::MODE_MONITOR : BlockedCountry::MODE_BLOCK,
+        ]);
+
+        return redirect()
+            ->back()
+            ->with('success', 'Режим '.$blockedCountry->code.': '.$blockedCountry->mode);
     }
 
     public function store(Request $request): RedirectResponse
@@ -108,6 +166,7 @@ class AdminBlockedIpController extends Controller
         $validated = $request->validate([
             'code' => 'required|string|max:5',
             'note' => 'nullable|string|max:255',
+            'mode' => 'nullable|in:block,monitor',
         ]);
 
         $code = BlockedCountry::normalizeCode($validated['code']);
@@ -116,14 +175,24 @@ class AdminBlockedIpController extends Controller
             return back()->withErrors(['country_code' => 'Нужен код страны из двух букв: SG, CN, IN...']);
         }
 
+        $mode = ($validated['mode'] ?? BlockedCountry::MODE_MONITOR) === BlockedCountry::MODE_BLOCK
+            ? BlockedCountry::MODE_BLOCK
+            : BlockedCountry::MODE_MONITOR;
+
         $blocked = BlockedCountry::query()->updateOrCreate(
             ['code' => $code],
-            ['note' => trim((string) ($validated['note'] ?? '')), 'is_active' => true]
+            [
+                'note' => trim((string) ($validated['note'] ?? '')),
+                'mode' => $mode,
+                'is_active' => true,
+            ]
         );
+
+        $label = $mode === BlockedCountry::MODE_BLOCK ? 'Страна заблокирована' : 'Страна под наблюдением';
 
         return redirect()
             ->route('admin.blocked-ips.index')
-            ->with('success', ($blocked->wasRecentlyCreated ? 'Страна заблокирована: ' : 'Запись обновлена: ').$code);
+            ->with('success', ($blocked->wasRecentlyCreated ? $label : 'Запись обновлена').': '.$code);
     }
 
     public function toggleCountry(BlockedCountry $blockedCountry): RedirectResponse
