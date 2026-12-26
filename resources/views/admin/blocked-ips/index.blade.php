@@ -83,15 +83,16 @@
 
             <div class="bg-white dark:bg-gray-800 overflow-hidden shadow-sm sm:rounded-lg mb-6">
                 <div class="p-6 border-b border-gray-200 dark:border-gray-700">
-                    <h3 class="font-semibold text-gray-800 dark:text-gray-200">Гео-блокировка стран</h3>
+                    <h3 class="font-semibold text-gray-800 dark:text-gray-200">Гео-контроль стран</h3>
                     <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                        Вся страна целиком: посетитель с IP этой страны видит страницу «Доступ ограничен».
-                        Поисковые роботы (Google, Яндекс, Bing и др.) не блокируются — SEO не пострадает.
+                        <strong>Наблюдение</strong> — заходы логируются (IP, страница, заголовки), посетитель видит сайт как обычно.
+                        <strong>Блокировка</strong> — страница «Доступ ограничен» (403).
+                        Поисковые роботы не блокируются. <a href="{{ route('admin.blocked-ips.monitor') }}" class="text-indigo-600 dark:text-indigo-400 hover:underline">Журнал наблюдения →</a>
                     </p>
                     @if (! $geoipReady)
                         <div class="mt-3 p-3 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-sm text-red-900 dark:text-red-100">
                             GeoIP-база не найдена: <code>{{ $geoipPath }}</code>.
-                            Скачайте GeoLite2-Country.mmdb с maxmind.com (бесплатно, нужна регистрация) и положите по этому пути на сервере — до этого гео-блок не работает (все пропускаются).
+                            Скачайте GeoLite2-Country.mmdb с maxmind.com (бесплатно, нужна регистрация) и положите по этому пути на сервере — до этого гео-контроль не работает (все пропускаются).
                         </div>
                     @endif
                 </div>
@@ -112,18 +113,25 @@
                                 <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
                             @enderror
                         </div>
+                        <div class="min-w-[160px]">
+                            <label for="country_mode" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Режим</label>
+                            <select id="country_mode" name="mode" class="border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm min-w-[10rem]">
+                                <option value="monitor" {{ old('mode', 'monitor') === 'monitor' ? 'selected' : '' }}>Наблюдение</option>
+                                <option value="block" {{ old('mode') === 'block' ? 'selected' : '' }}>Блокировка</option>
+                            </select>
+                        </div>
                         <div class="flex-1 min-w-[200px]">
                             <label for="country_note" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Комментарий</label>
                             <input type="text"
                                    id="country_note"
                                    name="note"
                                    value="{{ old('note') }}"
-                                   placeholder="паразитный трафик ~1000 визитов/день"
+                                   placeholder="~1000 визитов/день по Метрике"
                                    maxlength="255"
                                    class="w-full block border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm">
                         </div>
                         <button type="submit" class="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded">
-                            Заблокировать страну
+                            Добавить
                         </button>
                     </form>
                 </div>
@@ -132,7 +140,7 @@
                         <thead class="bg-gray-50 dark:bg-gray-700">
                             <tr>
                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase">Код</th>
-                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase">Статус</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase">Режим</th>
                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase">Попыток</th>
                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase">Последняя</th>
                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase">Комментарий</th>
@@ -141,13 +149,18 @@
                         </thead>
                         <tbody class="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
                             @forelse($blockedCountries as $country)
+                                @php
+                                    $isMonitor = $country->mode === 'monitor';
+                                @endphp
                                 <tr>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-gray-100 font-mono">{{ $country->code }}</td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm">
-                                        @if ($country->is_active)
-                                            <span class="px-2 py-1 text-xs rounded bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200">Активна</span>
-                                        @else
+                                        @if (! $country->is_active)
                                             <span class="px-2 py-1 text-xs rounded bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300">Выключена</span>
+                                        @elseif ($isMonitor)
+                                            <span class="px-2 py-1 text-xs rounded bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200">Наблюдение</span>
+                                        @else
+                                            <span class="px-2 py-1 text-xs rounded bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200">Блокировка</span>
                                         @endif
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-gray-100">{{ $country->hit_count }}</td>
@@ -155,15 +168,14 @@
                                     <td class="px-6 py-4 text-sm text-gray-700 dark:text-gray-300 break-all">{{ $country->note }}</td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm text-right">
                                         <div class="flex gap-2 justify-end">
-                                            <form method="POST" action="{{ route('admin.blocked-ips.countries.toggle', $country) }}"
-                                                  onsubmit="return confirm('{{$country->is_active ? 'Выключить' : 'Включить'}} гео-блок {{$country->code}}?')">
+                                            <form method="POST" action="{{ route('admin.blocked-ips.countries.mode', $country) }}">
                                                 @csrf
                                                 <button type="submit" class="text-indigo-600 dark:text-indigo-400 hover:underline">
-                                                    {{ $country->is_active ? 'Выключить' : 'Включить' }}
+                                                    {{ $isMonitor ? 'Заблокировать' : 'Только наблюдать' }}
                                                 </button>
                                             </form>
                                             <form method="POST" action="{{ route('admin.blocked-ips.countries.destroy', $country) }}"
-                                                  onsubmit="return confirm('Удалить гео-блок {{$country->code}}?')">
+                                                  onsubmit="return confirm('Удалить запись {{$country->code}}?')">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="text-red-600 dark:text-red-400 hover:underline">Удалить</button>
@@ -174,7 +186,7 @@
                             @empty
                                 <tr>
                                     <td colspan="6" class="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
-                                        Страны не блокируются.
+                                        Страны не добавлены.
                                     </td>
                                 </tr>
                             @endforelse

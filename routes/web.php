@@ -147,11 +147,13 @@ Route::middleware('auth')->group(function () {
         Route::post('/users/{user}/purge', [\App\Http\Controllers\AdminController::class, 'purgeUser'])->name('users.purge');
         Route::get('/blocked-emails', [\App\Http\Controllers\Admin\BlockedEmailController::class, 'index'])->name('blocked-emails.index');
         Route::get('/blocked-ips', [\App\Http\Controllers\Admin\AdminBlockedIpController::class, 'index'])->name('blocked-ips.index');
+        Route::get('/blocked-ips/monitor', [\App\Http\Controllers\Admin\AdminBlockedIpController::class, 'monitor'])->name('blocked-ips.monitor');
         Route::post('/blocked-ips', [\App\Http\Controllers\Admin\AdminBlockedIpController::class, 'store'])->name('blocked-ips.store');
         Route::post('/blocked-ips/{blockedIp}/toggle', [\App\Http\Controllers\Admin\AdminBlockedIpController::class, 'toggle'])->name('blocked-ips.toggle');
         Route::delete('/blocked-ips/{blockedIp}', [\App\Http\Controllers\Admin\AdminBlockedIpController::class, 'destroy'])->name('blocked-ips.destroy');
         Route::post('/blocked-ips/countries', [\App\Http\Controllers\Admin\AdminBlockedIpController::class, 'storeCountry'])->name('blocked-ips.countries.store');
         Route::post('/blocked-ips/countries/{blockedCountry}/toggle', [\App\Http\Controllers\Admin\AdminBlockedIpController::class, 'toggleCountry'])->name('blocked-ips.countries.toggle');
+        Route::post('/blocked-ips/countries/{blockedCountry}/mode', [\App\Http\Controllers\Admin\AdminBlockedIpController::class, 'toggleCountryMode'])->name('blocked-ips.countries.mode');
         Route::delete('/blocked-ips/countries/{blockedCountry}', [\App\Http\Controllers\Admin\AdminBlockedIpController::class, 'destroyCountry'])->name('blocked-ips.countries.destroy');
         Route::get('/reports', [\App\Http\Controllers\AdminController::class, 'reports'])->name('reports');
         Route::get('/comments', [\App\Http\Controllers\AdminController::class, 'comments'])->name('comments');

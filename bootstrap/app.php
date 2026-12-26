@@ -21,6 +21,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // Журнал cookie-согласий и условные HTTP-логи
         $schedule->command('consent:prune-logs', ['--days' => 730])->dailyAt('02:15')->when($maintenanceOff);
         $schedule->command('logs:prune-requests', ['--days' => 90])->dailyAt('02:30')->when($maintenanceOff);
+        // Журнал наблюдения за странами (гео-режим monitor)
+        $schedule->command('logs:prune-country-requests', ['--days' => 14])->dailyAt('02:45')->when($maintenanceOff);
     })
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
